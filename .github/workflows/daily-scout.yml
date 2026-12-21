@@ -1,0 +1,65 @@
+name: Daily Freelance Scout 24/7
+
+on:
+  schedule:
+    # 06:00 UTC = 09:30 Iran Time | 15:00 UTC = 18:30 Iran Time
+    - cron: "0 6,15 * * *"
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "Number of pages per site to scan"
+        required: false
+        default: "2"
+      market:
+        description: "Target market (all, iran, global)"
+        required: false
+        default: "all"
+
+permissions:
+  contents: write
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run 24/7 Freelance Scout & AI Proposal Agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          IMAP_HOST: ${{ secrets.IMAP_HOST }}
+          IMAP_USER: ${{ secrets.IMAP_USER }}
+          IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD }}
+        run: |
+          PAGES="${{ github.event.inputs.pages || '2' }}"
+          MARKET="${{ github.event.inputs.market || 'all' }}"
+          python scout.py --cloud --pages "$PAGES" --market "$MARKET"
+
+      - name: Commit updated database, reports, and GitHub Pages dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/projects.db docs/index.html reports/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update daily freelance scout report ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi

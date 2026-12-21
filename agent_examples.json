@@ -1,0 +1,38 @@
+[
+  {
+    "language": "fa",
+    "category": "ربات و اتوماسیون",
+    "sample_title": "طراحی ربات تلگرام و بله برای ثبت سفارش و ارسال گزارش",
+    "ideal_proposal": "سلام وقت بخیر،\nبرای پیاده‌سازی هم‌زمان ربات روی تلگرام و بله معمولاً منطق اصلی سفارش و دیتابیس را به‌صورت یک هسته مرکزی (Python + SQLite/PostgreSQL) می‌نویسم و دو آداپتور سبک برای API تلگرام و بله به آن وصل می‌کنم تا بعداً هر تغییری فقط یک بار اعمال شود.\n\nروند اجرا:\n- طراحی فلو ثبت سفارش و پنل ادمین ساده\n- اتصال هم‌زمان به تلگرام و بله با گزارش‌گیری روزانه\n- تست کامل و استقرار روی سرور شما همراه با راهنمای راه‌اندازی\n\nبرای شروع دو نکته را می‌فرمایید: آیا لیست محصولات/خدمات در اکسل دارید و ربات قرار است روی سرور خودتان اجرا شود؟ اگر مایل باشید یک فلو کوتاه از مراحل کار برایتان می‌فرستم."
+  },
+  {
+    "language": "fa",
+    "category": "وردپرس و CMS",
+    "sample_title": "توسعه افزونه اختصاصی نجات سفارش‌های ناموفق ووکامرس",
+    "ideal_proposal": "سلام،\nنکته مهم در بازیابی سفارش‌های پرداخت‌نشده و رهاشده ووکامرس این است که پیامک فقط یک بار و در زمان مناسب ارسال شود و با تغییر وضعیت سفارش (مثلاً پرداخت مجدد موفق) خودکار متوقف شود.\n\nافزونه را کاملاً مستقل، راست‌چین و بدون وابستگی سنگین می‌سازم:\n- تشخیص خودکار سفارش‌های ناموفق/لغوشده و زمان‌بندی ارسال پیامک\n- پنل تنظیم متن پیامک، لینک پرداخت مستقیم و محدودیت تعداد ارسال\n- گزارش ساده از سفارش‌های بازیابی‌شده و خروجی CSV\n\nالان از چه پنل پیامکی استفاده می‌کنید و آیا نسخه ووکامرس سایت روی HPOS فعال است؟ با این دو مورد می‌توانم زمان دقیق تحویل را اعلام کنم."
+  },
+  {
+    "language": "fa",
+    "category": "هوش مصنوعی و ایجنت",
+    "sample_title": "ساخت چت‌بات هوش مصنوعی متصل به کاتالوگ محصولات",
+    "ideal_proposal": "سلام وقت بخیر،\nبرای اینکه چت‌بات درباره قیمت و موجودی دچار خطا (hallucination) نشود، بهتر است به‌جای پاسخ آزاد، از یک معماری RAG سبک روی دیتابیس/فایل محصولات استفاده کنیم تا فقط بر اساس داده‌های واقعی شما جواب دهد و در صورت نامشخص بودن، کاربر را به پشتیبان وصل کند.\n\nخروجی شامل:\n- سرویس پردازش و ایندکس خودکار اطلاعات محصولات\n- ویجت چت فارسی سریع برای سایت (یا اتصال به تلگرام)\n- لاگ سوال‌های بی‌پاسخ برای بهبود مداوم\n\nداده محصولاتتان الان در چه فرمتی است (اکسل، وردپرس یا API) و آیا توکن مدل موردنظر را دارید یا پیشنهاد کم‌هزینه‌ترین گزینه را هم برایتان بفرستم؟"
+  },
+  {
+    "language": "fa",
+    "category": "داده و اکسل",
+    "sample_title": "خودکارسازی گزارش روزانه اکسل از چند فایل خروجی سایت",
+    "ideal_proposal": "سلام،\nاگر هر روز چند فایل CSV/Excel را دستی ادغام و فرمول‌بندی می‌کنید، می‌توانم یک اسکریپت سبک پایتون یا ابزار تک‌کلیک ویندوزی (بدون نیاز به نصب ابزار پیچیده) بسازم که در چند ثانیه همه فایل‌ها را تمیز، یکپارچه و گزارش نهایی را با نمودار آماده کند.\n\nمراحل:\n- بررسی یک نمونه کوچک و تعریف قوانین پاک‌سازی داده\n- ساخت خروجی خودکار با بررسی خطای ستون‌ها\n- تحویل فایل اجرایی + راهنمای کوتاه استفاده\n\nمی‌توانید یک نمونه کوچک (بدون اطلاعات حساس) بفرستید تا دقیقاً بگویم چه زمان و هزینه‌ای می‌برد؟"
+  },
+  {
+    "language": "en",
+    "category": "ربات و اتوماسیون",
+    "sample_title": "Python script to scrape product prices and sync to Google Sheets",
+    "ideal_proposal": "Hi,\nI read your workflow closely — the key to keeping a price-sync script reliable is separating extraction from formatting, adding retry/backoff for flaky pages, and updating Google Sheets in batched writes so you never hit quota limits.\n\nHere is how I would deliver this:\n- Clean Python scraper (HTTP/Playwright depending on whether pages are JS-rendered)\n- Automated diff check + batched sync into your target Google Sheet\n- Simple cron/GitHub Actions schedule so it runs hands-free with error alerts\n\nTwo quick questions before quoting tightly: roughly how many target URLs do you need tracked per run, and do you prefer running it on your own VPS or a free scheduled runner?"
+  },
+  {
+    "language": "en",
+    "category": "وب و فرانت‌اند",
+    "sample_title": "Build a responsive Next.js dashboard connected to a REST API",
+    "ideal_proposal": "Hi,\nTurning an existing REST API into a crisp, fast dashboard works best when we lock down the data states early (loading, empty, error, and filter/sort sync) so the UI feels instant on both desktop and mobile.\n\nMy plan:\n- Scaffold clean Next.js + TypeScript + Tailwind layout matching your endpoints\n- Wire up typed API client, live search/filters, and clean error handling\n- Deliver deployed preview + well-structured source ready to extend\n\nDo you already have a Figma mockup or reference dashboard style in mind, and are the API docs (Swagger/Postman) ready to review?"
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "pages_per_site": 2,
+  "min_score": 55,
+  "max_report_items": 60,
+  "timeout_seconds": 15,
+  "sites": {
+    "ponisha": true,
+    "karlancer": true,
+    "parscoders": true,
+    "quera": true,
+    "freelancer": true,
+    "remoteok": true,
+    "remotive": true,
+    "wwr": true,
+    "jobicy": true,
+    "himalayas": true,
+    "imap_alerts": false
+  },
+  "ai_agent": {
+    "enabled": true,
+    "top_n": 10,
+    "gemini_model": "gemini-3.5-flash-lite",
+    "groq_model": "llama-3.3-70b-versatile",
+    "openrouter_model": "openrouter/free",
+    "delay_seconds": 2.0
+  },
+  "telegram": {
+    "enabled": false,
+    "bot_token": "",
+    "chat_id": "",
+    "top_n": 10,
+    "only_new": true
+  },
+  "email": {
+    "enabled": false,
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "smtp_user": "",
+    "smtp_password": "",
+    "to_email": "",
+    "top_n": 12
+  },
+  "imap": {
+    "enabled": false,
+    "host": "imap.gmail.com",
+    "user": "",
+    "password": "",
+    "mailbox": "INBOX",
+    "max_emails": 15,
+    "sender_keywords": [
+      "upwork",
+      "jobinja",
+      "jobvision",
+      "freelancer",
+      "ponisha",
+      "karlancer"
+    ]
+  }
+}
