@@ -147,18 +147,15 @@ def _build_html(
                 "budget_max": p.budget_max or 0,
                 "currency": p.currency,
                 "bids_count": p.bids_count,
-                "skills": p.skills[:8],
+                "skills": p.skills[:6],
                 "posted_text": p.posted_text or "—",
                 "is_new": p.is_new,
                 "is_urgent": p.is_urgent,
                 "score": p.score,
                 "confidence": p.confidence,
                 "category": p.category,
-                "reasons": p.reasons,
-                "red_flags": p.red_flags,
                 "proposal_draft": p.proposal_draft,
                 "ai_evaluated": p.ai_evaluated,
-                "ai_provider": p.ai_provider,
                 "ai_can_deliver": p.ai_can_deliver,
                 "ai_suggested_price": p.ai_suggested_price,
                 "ai_estimated_time": p.ai_estimated_time,
@@ -177,302 +174,374 @@ def _build_html(
         f'<option value="{html.escape(code, quote=True)}">{html.escape(label)}</option>'
         for code, label in sites_present
     )
-
-    errors_html = ""
-    if errors:
-        err_items = "".join(f"<li>{html.escape(e)}</li>" for e in errors)
-        errors_html = f'<div class="alert"><strong>هشدار دریافت داده:</strong><ul>{err_items}</ul></div>'
-
-    sc_summary = " | ".join(
-        f"{html.escape(k)}: {v}" for k, v in sorted(stats["site_counts"].items())
-    )
     json_blob = _safe_json_for_script(items_payload)
 
     return f"""<!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>رادار ۲۴/۷ پروژه‌های فریلنسری — {html.escape(report_date)}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رادار پروژه‌های فریلنسری — {html.escape(report_date)}</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {{
-    --bg: #0b1120;
-    --surface: #151e31;
-    --surface-2: #1f2b44;
-    --border: #2c3c5c;
+    --font: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --radius: 16px;
+    --bg: #0c1222;
+    --surface: #141d31;
+    --surface-2: #1c2842;
+    --border: rgba(148, 163, 184, 0.16);
     --text: #f1f5f9;
     --muted: #94a3b8;
+    --primary: #10b981;
+    --primary-ink: #042f1e;
     --accent: #38bdf8;
-    --accent-2: #0ea5e9;
-    --green: #22c55e;
-    --amber: #f59e0b;
-    --red: #ef4444;
-    --purple: #a78bfa;
+    --ai: #a78bfa;
+    --ai-bg: rgba(167, 139, 250, 0.12);
+    --amber: #fbbf24;
+    --shadow: 0 6px 24px rgba(2, 6, 23, 0.35);
   }}
-  * {{ box-sizing: border-box; }}
+  html[data-theme="light"] {{
+    --bg: #f4f6fb;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: rgba(15, 23, 42, 0.1);
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #059669;
+    --primary-ink: #ffffff;
+    --accent: #0284c7;
+    --ai: #7c3aed;
+    --ai-bg: rgba(124, 58, 237, 0.08);
+    --amber: #d97706;
+    --shadow: 0 4px 18px rgba(15, 23, 42, 0.07);
+  }}
+  * {{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }}
   body {{
     margin: 0;
-    font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+    font-family: var(--font);
     background: var(--bg);
     color: var(--text);
     line-height: 1.65;
+    font-size: 15px;
+    transition: background 0.2s ease, color 0.2s ease;
   }}
-  .container {{ max-width: 1220px; margin: 0 auto; padding: 24px 16px 64px; }}
-  header {{
+  button, input, select, textarea, pre {{ font-family: var(--font); }}
+  .wrap {{
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 16px 14px 64px;
+  }}
+  .topbar {{
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border);
-  }}
-  h1 {{ margin: 0; font-size: 1.45rem; }}
-  .subtitle {{ color: var(--muted); font-size: 0.86rem; margin-top: 4px; }}
-  .sources-bar {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 14px;
-    font-size: 0.8rem;
-    color: var(--muted);
-    margin-bottom: 16px;
-    direction: ltr;
-    text-align: center;
-  }}
-  .stats {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    margin-bottom: 18px;
-  }}
-  .stat {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 14px;
-  }}
-  .stat-val {{ font-size: 1.45rem; font-weight: 700; color: var(--accent); }}
-  .stat-val.green {{ color: var(--green); }}
-  .stat-val.purple {{ color: var(--purple); }}
-  .stat-val.amber {{ color: var(--amber); }}
-  .stat-lbl {{ font-size: 0.8rem; color: var(--muted); }}
-  .alert {{
-    background: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    color: #fecaca;
-    padding: 10px 16px;
-    border-radius: 10px;
-    margin-bottom: 16px;
-    font-size: 0.85rem;
-  }}
-  .alert ul {{ margin: 6px 0 0; padding-right: 20px; }}
-  .controls {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px;
-    display: flex;
-    flex-wrap: wrap;
     gap: 10px;
-    align-items: center;
-    margin-bottom: 18px;
+    margin-bottom: 14px;
   }}
-  .controls input[type="search"],
-  .controls select {{
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-family: inherit;
-    font-size: 0.88rem;
-  }}
-  .controls input[type="search"] {{ flex: 1 1 220px; min-width: 180px; }}
-  .check-lbl {{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.86rem;
-    cursor: pointer;
-    user-select: none;
-    padding: 4px 6px;
-  }}
-  .count-info {{ color: var(--muted); font-size: 0.85rem; margin-bottom: 10px; }}
-  .grid {{ display: flex; flex-direction: column; gap: 14px; }}
-  .card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 16px 18px;
-    transition: border-color 0.15s ease;
-  }}
-  .card:hover {{ border-color: var(--accent); }}
-  .card.ai-card {{ border-color: rgba(167, 139, 250, 0.5); }}
-  .card-title {{ margin: 0; font-size: 1.07rem; font-weight: 700; unicode-bidi: isolate; }}
-  .card-title a {{ color: var(--text); text-decoration: none; }}
-  .card-title a:hover {{ color: var(--accent); }}
-  .badges {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }}
-  .badge {{
-    font-size: 0.76rem;
-    padding: 2px 9px;
+  .brand {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }}
+  .brand h1 {{ margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; }}
+  .count-pill {{
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 3px 10px;
     border-radius: 999px;
     background: var(--surface-2);
     border: 1px solid var(--border);
-    color: var(--text);
+    color: var(--accent);
     unicode-bidi: isolate;
   }}
-  .badge.score-high {{ background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #86efac; }}
-  .badge.score-mid {{ background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.45); color: #7dd3fc; }}
-  .badge.score-low {{ background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fde68a; }}
-  .badge.new {{ background: rgba(56,189,248,0.2); border-color: rgba(56,189,248,0.5); color: #bae6fd; }}
-  .badge.ai {{ background: rgba(167,139,250,0.2); border-color: rgba(167,139,250,0.55); color: #ddd6fe; font-weight: 600; }}
-  .badge.mkt-global {{ background: rgba(14,165,233,0.14); border-color: rgba(14,165,233,0.4); color: #7dd3fc; }}
-  .badge.urgent {{ background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.45); color: #fca5a5; }}
-  .meta-row {{
+  .icon-btn {{
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }}
+  .pills {{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }}
+  .pill {{
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    border-radius: 12px;
+    padding: 9px 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }}
+  .pill.active {{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #062030;
+  }}
+  html[data-theme="light"] .pill.active {{ color: #ffffff; }}
+  .search-row {{
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }}
+  .search-row input {{
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 0.92rem;
+    outline: none;
+  }}
+  .search-row input:focus {{ border-color: var(--accent); }}
+  .adv-toggle {{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0 12px;
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }}
+  .adv-panel {{
+    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 14px;
+  }}
+  .adv-panel.open {{ display: grid; }}
+  .adv-panel select {{
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+  }}
+  .chk {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.86rem;
+    color: var(--text);
+    padding: 4px 2px;
+    cursor: pointer;
+  }}
+  .meta-bar {{
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin: 4px 2px 12px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }}
+  .list {{ display: flex; flex-direction: column; gap: 14px; }}
+  .card {{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }}
+  .card.is-ai {{ border-color: rgba(167, 139, 250, 0.42); }}
+  .card-top {{
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
-    margin-top: 10px;
-    font-size: 0.87rem;
-    color: var(--muted);
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
   }}
-  .meta-row strong {{ color: var(--text); unicode-bidi: isolate; }}
-  .skills {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }}
-  .skill {{
+  .tag {{
     font-size: 0.74rem;
-    padding: 2px 8px;
-    background: rgba(11,17,32,0.75);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    color: #cbd5e1;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
     unicode-bidi: isolate;
   }}
-  .ai-box {{
-    margin-top: 10px;
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: rgba(167, 139, 250, 0.09);
-    border: 1px solid rgba(167, 139, 250, 0.35);
-    font-size: 0.86rem;
+  .tag.score-high {{ background: rgba(16, 185, 129, 0.16); color: #34d399; }}
+  .tag.score-mid {{ background: rgba(56, 189, 248, 0.16); color: var(--accent); }}
+  .tag.score-low {{ background: rgba(251, 191, 36, 0.16); color: var(--amber); }}
+  html[data-theme="light"] .tag.score-high {{ color: #047857; }}
+  .tag.ai {{ background: var(--ai-bg); color: var(--ai); }}
+  .tag.new {{ background: rgba(56, 189, 248, 0.18); color: var(--accent); }}
+  .title {{
+    margin: 0 0 8px;
+    font-size: 1.04rem;
+    font-weight: 700;
+    line-height: 1.65;
+    unicode-bidi: isolate;
   }}
-  .ai-box strong {{ color: #ddd6fe; }}
-  .ai-meta {{ display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; color: #e2e8f0; }}
-  .reasons, .flags {{
-    margin-top: 10px;
+  .title a {{ color: var(--text); text-decoration: none; }}
+  .title a:hover {{ color: var(--accent); }}
+  .info-row {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }}
+  .budget {{
+    color: var(--primary);
+    font-weight: 700;
+    unicode-bidi: isolate;
+  }}
+  .ai-strip {{
+    background: var(--ai-bg);
+    border-radius: 12px;
+    padding: 10px 12px;
     font-size: 0.84rem;
-    padding: 7px 12px;
-    border-radius: 8px;
+    margin-bottom: 12px;
+    line-height: 1.65;
   }}
-  .reasons {{ background: rgba(34,197,94,0.08); border-right: 3px solid var(--green); }}
-  .flags {{ background: rgba(245,158,11,0.08); border-right: 3px solid var(--amber); color: #fde68a; }}
-  details {{
-    margin-top: 10px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 12px;
+  .ai-strip b {{ color: var(--ai); }}
+  .cta-row {{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }}
-  details summary {{ cursor: pointer; font-size: 0.86rem; color: var(--accent); user-select: none; }}
-  details pre {{
-    margin: 8px 0 0;
-    white-space: pre-wrap;
-    font-family: inherit;
-    font-size: 0.86rem;
-    color: #e2e8f0;
-    unicode-bidi: plaintext;
-    overflow-wrap: anywhere;
-  }}
-  @media (max-width: 640px) {{
-    .container {{ padding: 14px 10px 48px; }}
-    .controls {{ padding: 10px; gap: 8px; }}
-    .controls select {{ flex: 1 1 46%; min-width: 120px; }}
-    .card {{ padding: 14px 12px; }}
-  }}
-  details ol {{ margin: 8px 0 2px; padding-right: 22px; font-size: 0.85rem; color: #e2e8f0; }}
-  .actions {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }}
   .btn {{
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding: 7px 14px;
-    border-radius: 8px;
+    padding: 11px 12px;
+    border-radius: 12px;
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text);
-    font-family: inherit;
-    font-size: 0.84rem;
+    font-size: 0.88rem;
+    font-weight: 700;
     text-decoration: none;
     cursor: pointer;
   }}
-  .btn:hover {{ border-color: var(--accent); }}
-  .btn-primary {{
-    background: var(--accent-2);
-    border-color: var(--accent);
-    color: #0b1120;
-    font-weight: 700;
+  .btn-copy {{
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-ink);
   }}
-  .btn-primary:hover {{ background: var(--accent); }}
+  .drawer {{
+    margin-top: 10px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }}
+  .drawer summary {{
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--accent);
+    list-style: none;
+    padding: 4px 0;
+  }}
+  .drawer summary::-webkit-details-marker {{ display: none; }}
+  .prop-edit {{
+    width: 100%;
+    min-height: 120px;
+    margin-top: 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.88rem;
+    line-height: 1.75;
+    resize: vertical;
+    unicode-bidi: plaintext;
+  }}
+  .sub-h {{ font-size: 0.82rem; font-weight: 700; color: var(--muted); margin: 12px 0 4px; }}
+  .desc {{
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: 0.85rem;
+    line-height: 1.75;
+    color: var(--text);
+    opacity: 0.92;
+    background: var(--bg);
+    border-radius: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    unicode-bidi: plaintext;
+    overflow-wrap: anywhere;
+  }}
+  .plan {{ margin: 4px 0 0; padding-right: 20px; font-size: 0.85rem; }}
   .empty {{
     text-align: center;
-    padding: 40px 20px;
+    padding: 42px 16px;
     color: var(--muted);
     background: var(--surface);
+    border-radius: var(--radius);
     border: 1px dashed var(--border);
-    border-radius: 12px;
   }}
   .toast {{
     position: fixed;
-    bottom: 24px;
-    left: 24px;
-    background: var(--green);
-    color: #052e16;
+    bottom: 20px;
+    left: 50%;
+    transform: translate(-50%, 16px);
+    background: var(--primary);
+    color: var(--primary-ink);
     font-weight: 700;
-    padding: 10px 16px;
-    border-radius: 10px;
+    font-size: 0.88rem;
+    padding: 10px 20px;
+    border-radius: 999px;
+    box-shadow: var(--shadow);
     opacity: 0;
-    transform: translateY(12px);
-    transition: all 0.2s ease;
     pointer-events: none;
-    z-index: 999;
+    transition: all 0.2s ease;
+    z-index: 99;
+    white-space: nowrap;
   }}
-  .toast.show {{ opacity: 1; transform: translateY(0); }}
+  .toast.show {{ opacity: 1; transform: translate(-50%, 0); }}
 </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <div>
-      <h1>رادار ۲۴/۷ پروژه‌های فریلنسری و دورکاری (ایران + جهانی)</h1>
-      <div class="subtitle">تاریخ گزارش: {html.escape(report_date)} | آخرین به‌روزرسانی: {html.escape(stats['generated_at'])}</div>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>رادار پروژه‌ها</h1>
+      <span id="totalPill" class="count-pill">{len(qualified)} فرصت</span>
     </div>
-    <div class="subtitle">وضعیت ایجنت AI: {html.escape(str(stats.get('ai_status', 'غیرفعال')))}</div>
+    <button id="themeBtn" class="icon-btn" type="button" aria-label="تغییر تم">☀️</button>
   </header>
 
-  <div class="sources-bar">{sc_summary}</div>
-  {errors_html}
+  <nav class="pills" aria-label="فیلتر سریع">
+    <button class="pill active" data-tab="all" type="button">همه</button>
+    <button class="pill" data-tab="ai" type="button">✨ ویژه AI</button>
+    <button class="pill" data-tab="iran" type="button">🇮🇷 ایران</button>
+    <button class="pill" data-tab="global" type="button">🌍 جهانی</button>
+  </nav>
 
-  <section class="stats">
-    <div class="stat"><div class="stat-val">{stats['total_fetched']}</div><div class="stat-lbl">کل آگهی‌های یکتا</div></div>
-    <div class="stat"><div class="stat-val green">{stats['qualified_total']}</div><div class="stat-lbl">واجد شرایط (≥ {stats['min_score']})</div></div>
-    <div class="stat"><div class="stat-val">{stats['new_qualified']}</div><div class="stat-lbl">فرصت جدید امروز</div></div>
-    <div class="stat"><div class="stat-val purple">{stats.get('ai_evaluated', 0)}</div><div class="stat-lbl">پروپوزال اختصاصی AI</div></div>
-    <div class="stat"><div class="stat-val amber">{stats['excluded_count']}</div><div class="stat-lbl">حذف‌شده / نامرتبط</div></div>
-  </section>
+  <div class="search-row">
+    <input id="q" type="search" placeholder="جستجو در عنوان یا مهارت...">
+    <button id="advBtn" class="adv-toggle" type="button">⚙️ فیلتر</button>
+  </div>
 
-  <section class="controls">
-    <input id="q" type="search" placeholder="جستجو در عنوان، توضیحات یا مهارت‌ها...">
-    <select id="market">
-      <option value="">همه بازارها</option>
-      <option value="iran">ایران</option>
-      <option value="global">جهانی (دلاری)</option>
-    </select>
-    <select id="jobType">
-      <option value="">همه نوع‌ها</option>
-      <option value="freelance">پروژه‌ای (فریلنسری)</option>
-      <option value="remote">دورکاری (شرکتی)</option>
-    </select>
+  <div id="advPanel" class="adv-panel">
     <select id="site">
       <option value="">همه سایت‌ها</option>
       {site_options}
@@ -482,71 +551,103 @@ def _build_html(
       {cat_options}
     </select>
     <select id="sort">
-      <option value="score">مرتب‌سازی: بیشترین امتیاز</option>
-      <option value="bids">مرتب‌سازی: کمترین رقابت</option>
-      <option value="budget">مرتب‌سازی: بیشترین عدد بودجه</option>
+      <option value="score">مرتب: بیشترین امتیاز</option>
+      <option value="bids">مرتب: کمترین رقابت</option>
+      <option value="budget">مرتب: بیشترین بودجه</option>
     </select>
-    <label class="check-lbl"><input id="onlyNew" type="checkbox"> فقط جدیدها</label>
-    <label class="check-lbl"><input id="onlyAi" type="checkbox"> فقط تحلیل‌شده با AI</label>
-  </section>
+    <label class="chk"><input id="onlyNew" type="checkbox"> فقط جدیدها</label>
+  </div>
 
-  <div id="countInfo" class="count-info"></div>
-  <main id="list" class="grid"></main>
+  <div class="meta-bar">
+    <span id="countInfo"></span>
+    <span>به‌روزرسانی: <bdi dir="ltr">{html.escape(report_date)}</bdi></span>
+  </div>
+
+  <main id="list" class="list"></main>
 </div>
 
-<div id="toast" class="toast">پروپوزال کپی شد!</div>
+<div id="toast" class="toast">پروپوزال کپی شد ✓</div>
 
 <script>
 const ITEMS = {json_blob};
-const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+let activeTab = 'all';
 
-function scoreClass(score) {{
-  if (score >= 80) return 'score-high';
-  if (score >= 65) return 'score-mid';
-  return 'score-low';
+if (window.Telegram && window.Telegram.WebApp) {{
+  try {{
+    window.Telegram.WebApp.ready();
+    window.Telegram.WebApp.expand();
+  }} catch (_) {{}}
 }}
+
+const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const faNum = (n) => String(n ?? '').replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+
+function applyTheme(t) {{
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('themeBtn').textContent = t === 'light' ? '🌙' : '☀️';
+  try {{ localStorage.setItem('fs_theme', t); }} catch (_) {{}}
+}}
+const savedTheme = (() => {{ try {{ return localStorage.getItem('fs_theme'); }} catch (_) {{ return null; }} }})();
+applyTheme(savedTheme || (window.Telegram?.WebApp?.colorScheme === 'light' ? 'light' : 'dark'));
+document.getElementById('themeBtn').addEventListener('click', () => {{
+  const cur = document.documentElement.getAttribute('data-theme');
+  applyTheme(cur === 'light' ? 'dark' : 'light');
+}});
+
+document.getElementById('advBtn').addEventListener('click', () => {{
+  document.getElementById('advPanel').classList.toggle('open');
+}});
+
+document.querySelectorAll('.pill[data-tab]').forEach(btn => {{
+  btn.addEventListener('click', () => {{
+    activeTab = btn.dataset.tab;
+    document.querySelectorAll('.pill[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  }});
+}});
 
 function showToast(msg) {{
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
+  setTimeout(() => t.classList.remove('show'), 2000);
 }}
 
-async function copyProposal(uid) {{
-  const item = ITEMS.find(x => x.uid === uid);
-  if (!item || !item.proposal_draft) return;
+async function copyText(text) {{
   try {{
-    await navigator.clipboard.writeText(item.proposal_draft);
-    showToast('پروپوزال کپی شد!');
+    await navigator.clipboard.writeText(text);
+    showToast('پروپوزال کپی شد ✓');
   }} catch (_) {{
     const ta = document.createElement('textarea');
-    ta.value = item.proposal_draft;
+    ta.value = text;
     document.body.appendChild(ta);
     ta.select();
     document.execCommand('copy');
     document.body.removeChild(ta);
-    showToast('پروپوزال کپی شد!');
+    showToast('پروپوزال کپی شد ✓');
   }}
+}}
+
+function scoreCls(s) {{
+  if (s >= 80) return 'score-high';
+  if (s >= 65) return 'score-mid';
+  return 'score-low';
 }}
 
 function render() {{
   const q = document.getElementById('q').value.trim().toLowerCase();
-  const market = document.getElementById('market').value;
-  const jobType = document.getElementById('jobType').value;
   const site = document.getElementById('site').value;
   const cat = document.getElementById('cat').value;
   const sort = document.getElementById('sort').value;
   const onlyNew = document.getElementById('onlyNew').checked;
-  const onlyAi = document.getElementById('onlyAi').checked;
 
   let filtered = ITEMS.filter(p => {{
-    if (market && p.market !== market) return false;
-    if (jobType && p.job_type !== jobType) return false;
+    if (activeTab === 'ai' && !p.ai_evaluated) return false;
+    if (activeTab === 'iran' && p.market !== 'iran') return false;
+    if (activeTab === 'global' && p.market !== 'global') return false;
     if (site && p.source !== site) return false;
     if (cat && p.category !== cat) return false;
     if (onlyNew && !p.is_new) return false;
-    if (onlyAi && !p.ai_evaluated) return false;
     if (q) {{
       const hay = `${{p.title}} ${{p.description}} ${{p.category}} ${{(p.skills || []).join(' ')}}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -557,90 +658,79 @@ function render() {{
   filtered.sort((a, b) => {{
     if (sort === 'budget') return (b.budget_max || 0) - (a.budget_max || 0);
     if (sort === 'bids') return (a.bids_count ?? 999) - (b.bids_count ?? 999);
-    return b.score - a.score || (b.ai_evaluated ? 1 : 0) - (a.ai_evaluated ? 1 : 0) || (a.bids_count ?? 999) - (b.bids_count ?? 999);
+    return b.score - a.score || (b.ai_evaluated ? 1 : 0) - (a.ai_evaluated ? 1 : 0);
   }});
 
-  document.getElementById('countInfo').textContent = `نمایش ${{filtered.length}} از ${{ITEMS.length}} فرصت`;
+  document.getElementById('countInfo').textContent = `نمایش ${{faNum(filtered.length)}} از ${{faNum(ITEMS.length)}} فرصت`;
+  document.getElementById('totalPill').textContent = `${{faNum(filtered.length)}} فرصت`;
+
   const list = document.getElementById('list');
   if (!filtered.length) {{
-    list.innerHTML = '<div class="empty">هیچ پروژه‌ای با فیلترهای انتخاب‌شده پیدا نشد.</div>';
+    list.innerHTML = '<div class="empty">موردی با این فیلتر پیدا نشد.</div>';
     return;
   }}
 
-  list.innerHTML = filtered.map(p => {{
-    const dir = p.language === 'en' ? 'ltr' : 'rtl';
-    const bidsTxt = p.bids_count === null || p.bids_count === undefined ? 'نامشخص' : `${{p.bids_count}} پیشنهاد`;
-    const mktBadge = p.market === 'global' ? '<span class="badge mkt-global">جهانی</span>' : '<span class="badge">ایران</span>';
-    const typeBadge = p.job_type === 'freelance' ? '<span class="badge">فریلنسری</span>' : '<span class="badge">دورکاری</span>';
-    const newBadge = p.is_new ? '<span class="badge new">جدید</span>' : '';
-    const urgentBadge = p.is_urgent ? '<span class="badge urgent">فوری</span>' : '';
-    const aiBadge = p.ai_evaluated ? `<span class="badge ai">پیشنهاد اختصاصی ایجنت AI (${{esc(p.ai_can_deliver)}})</span>` : '';
-
-    const skillsHtml = (p.skills || []).map(s => `<span class="skill">${{esc(s)}}</span>`).join('');
-    const aiBox = p.ai_evaluated ? `
-      <div class="ai-box">
-        ${{p.ai_win_angle ? `<div><strong>نکته طلایی بردن پروژه:</strong> ${{esc(p.ai_win_angle)}}</div>` : ''}}
-        <div class="ai-meta">
-          ${{p.ai_suggested_price ? `<span><strong>قیمت پیشنهادی:</strong> ${{esc(p.ai_suggested_price)}}</span>` : ''}}
-          ${{p.ai_estimated_time ? `<span><strong>زمان تخمینی:</strong> ${{esc(p.ai_estimated_time)}}</span>` : ''}}
-        </div>
+  list.innerHTML = filtered.map((p, i) => {{
+    const isEn = p.language === 'en';
+    const dir = isEn ? 'ltr' : 'rtl';
+    const align = isEn ? 'left' : 'right';
+    const bids = (p.bids_count === null || p.bids_count === undefined) ? '' : `<span>• ${{faNum(p.bids_count)}} پیشنهاد</span>`;
+    const aiStrip = p.ai_evaluated ? `
+      <div class="ai-strip">
+        ${{p.ai_suggested_price || p.ai_estimated_time ? `<div><b>برآورد AI:</b> <bdi>${{esc(p.ai_suggested_price || '—')}}</bdi> • ${{esc(p.ai_estimated_time || '—')}}</div>` : ''}}
+        ${{p.ai_win_angle ? `<div><b>نکته طلایی:</b> ${{esc(p.ai_win_angle)}}</div>` : ''}}
       </div>` : '';
     const planHtml = (p.ai_execution_plan || []).length ? `
-      <details>
-        <summary>نقشه اجرای پیشنهادی ما</summary>
-        <ol>${{p.ai_execution_plan.map(step => `<li>${{esc(step)}}</li>`).join('')}}</ol>
-      </details>` : '';
-    const reasonsHtml = (p.reasons || []).length ? `<div class="reasons"><strong>چرا مناسب است:</strong> ${{esc(p.reasons.join(' • '))}}</div>` : '';
-    const flagsHtml = (p.red_flags || []).length ? `<div class="flags"><strong>نکات قابل توجه:</strong> ${{esc(p.red_flags.join(' • '))}}</div>` : '';
-    const propLabel = p.ai_evaluated ? 'نمایش پروپوزال اختصاصی ایجنت AI' : 'نمایش پیش‌نویس پیشنهاد آماده';
+      <div class="sub-h">نقشه اجرای پیشنهادی:</div>
+      <ol class="plan">${{p.ai_execution_plan.map(s => `<li>${{esc(s)}}</li>`).join('')}}</ol>` : '';
     const propHtml = p.proposal_draft ? `
-      <details>
-        <summary>${{propLabel}}</summary>
-        <pre dir="${{dir}}" style="text-align:${{dir === 'ltr' ? 'left' : 'right'}}">${{esc(p.proposal_draft)}}</pre>
-      </details>` : '';
-    const copyBtn = p.proposal_draft ? `<button class="btn" type="button" data-uid="${{esc(p.uid)}}">کپی پیشنهاد</button>` : '';
+      <div class="sub-h">متن پروپوزال (قابل ویرایش قبل از کپی):</div>
+      <textarea class="prop-edit" id="prop_${{i}}" dir="${{dir}}" style="text-align:${{align}}">${{esc(p.proposal_draft)}}</textarea>` : '';
 
     return `
-      <article class="card ${{p.ai_evaluated ? 'ai-card' : ''}}">
-        <h2 class="card-title" dir="${{dir}}" style="text-align:${{dir === 'ltr' ? 'left' : 'right'}}">
-          <a href="${{esc(p.url)}}" target="_blank" rel="noopener noreferrer">${{esc(p.title)}}</a>
+      <article class="card ${{p.ai_evaluated ? 'is-ai' : ''}}">
+        <div class="card-top">
+          <span class="tag ${{scoreCls(p.score)}}">${{faNum(p.score)}}/۱۰۰</span>
+          <span class="tag">${{esc(p.source_fa)}}</span>
+          ${{p.ai_evaluated ? '<span class="tag ai">✨ AI</span>' : ''}}
+          ${{p.is_new ? '<span class="tag new">جدید</span>' : ''}}
+        </div>
+        <h2 class="title" dir="${{dir}}" style="text-align:${{align}}">
+          <a href="${{esc(p.url)}}" target="_blank" rel="noopener noreferrer"><bdi>${{esc(p.title)}}</bdi></a>
         </h2>
-        <div class="badges">
-          <span class="badge ${{scoreClass(p.score)}}">امتیاز ${{p.score}}/100 — ${{esc(p.confidence)}}</span>
-          <span class="badge">${{esc(p.source_fa)}}</span>
-          ${{mktBadge}}${{typeBadge}}
-          <span class="badge">${{esc(p.category)}}</span>
-          ${{aiBadge}}${{newBadge}}${{urgentBadge}}
+        <div class="info-row">
+          <span class="budget"><bdi dir="ltr">${{esc(p.budget_text)}}</bdi></span>
+          <span>• ${{esc(p.posted_text)}}</span>
+          ${{bids}}
         </div>
-        <div class="meta-row">
-          <span>بودجه: <strong dir="ltr">${{esc(p.budget_text)}}</strong></span>
-          <span>رقابت: <strong>${{esc(bidsTxt)}}</strong></span>
-          <span>زمان: <strong>${{esc(p.posted_text)}}</strong></span>
+        ${{aiStrip}}
+        <div class="cta-row">
+          <button class="btn btn-copy" type="button" data-copy-idx="${{i}}">📋 کپی پروپوزال</button>
+          <a class="btn" href="${{esc(p.url)}}" target="_blank" rel="noopener noreferrer">🔗 رفتن به آگهی</a>
         </div>
-        ${{skillsHtml ? `<div class="skills">${{skillsHtml}}</div>` : ''}}
-        ${{aiBox}}
-        ${{reasonsHtml}}
-        ${{flagsHtml}}
-        ${{planHtml}}
-        <details>
-          <summary>مشاهده توضیحات پروژه</summary>
-          <pre dir="${{dir}}" style="text-align:${{dir === 'ltr' ? 'left' : 'right'}}">${{esc(p.description || 'توضیحات ثبت نشده است.')}}</pre>
+        <details class="drawer">
+          <summary>متن پروپوزال و توضیحات ▾</summary>
+          ${{propHtml}}
+          ${{planHtml}}
+          <div class="sub-h">شرح کامل آگهی:</div>
+          <pre class="desc" dir="${{dir}}" style="text-align:${{align}}">${{esc(p.description || 'شرحی ثبت نشده است.')}}</pre>
         </details>
-        ${{propHtml}}
-        <div class="actions">
-          <a class="btn btn-primary" href="${{esc(p.url)}}" target="_blank" rel="noopener noreferrer">مشاهده و ارسال پیشنهاد</a>
-          ${{copyBtn}}
-        </div>
       </article>
     `;
   }}).join('');
 
-  list.querySelectorAll('button[data-uid]').forEach(btn => {{
-    btn.addEventListener('click', () => copyProposal(btn.getAttribute('data-uid')));
+  list.querySelectorAll('button[data-copy-idx]').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const i = Number(btn.dataset.copyIdx);
+      const ta = document.getElementById(`prop_${{i}}`);
+      const text = ta ? ta.value : (filtered[i]?.proposal_draft || '');
+      if (text) copyText(text);
+      else showToast('پروپوزال آماده ندارد');
+    }});
   }});
 }}
 
-['q','market','jobType','site','cat','sort','onlyNew','onlyAi'].forEach(id => {{
+['q','site','cat','sort','onlyNew'].forEach(id => {{
   document.getElementById(id).addEventListener('input', render);
   document.getElementById(id).addEventListener('change', render);
 }});

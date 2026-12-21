@@ -1,17 +1,17 @@
 /**
- * 2-Way Multi-User Single-Message Interactive Telegram Bot (Free Cloudflare Worker)
+ * Simple, Beautiful, Multi-User Telegram Bot (Free Cloudflare Worker)
  *
- * Features:
- *  - Works for ANY Telegram user (multi-user open browsing + Gemini rewrites with 10s cooldown)
- *  - Admin-only /scan trigger (TELEGRAM_CHAT_ID) using GITHUB_TOKEN (Actions:write)
- *  - Single-message in-place navigation via editMessageText (zero chat clutter!)
- *  - 10 listings per page across ALL qualified listings + native Telegram WebApp scrollable dashboard
+ * UX philosophy:
+ *  - Zero cramped button grids: clean 3-line welcome menu
+ *  - 1-card-at-a-time swipeable view (edits the SAME single message)
+ *  - Full-screen Telegram Mini App button with crisp Vazirmatn Persian font
  *  - Strict RTL/LTR BiDi formatting (\u200F RLM, \u200E LRM, \u2066...\u2069 LRI/PDI)
+ *  - Multi-user open browsing + Gemini rewrites (10s per-user cooldown)
+ *  - Admin-only /scan trigger (env.TELEGRAM_CHAT_ID)
  */
 
 const DEFAULT_REPO = "batmankhofash666-ui/freelance-scout";
 const WORKFLOW_FILE = "daily-scout.yml";
-const PAGE_SIZE = 10;
 const REWRITE_COOLDOWN_MS = 10_000;
 
 const RLM = "\u200F";
@@ -19,7 +19,6 @@ const LRM = "\u200E";
 const LRI = "\u2066";
 const PDI = "\u2069";
 
-// Best-effort in-isolate cooldown map to protect free Gemini quota across multiple users
 const userCooldowns = new Map();
 
 const esc = (s) =>
@@ -45,7 +44,7 @@ function cleanBidiProposal(text, lang) {
     .replace(/\r\n/g, "\n")
     .split("\n");
   const out = [];
-  for (let raw of lines) {
+  for (const raw of lines) {
     let line = raw.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trimEnd();
     if (!line.trim()) {
       out.push("");
@@ -95,9 +94,7 @@ async function upsertMsg(env, chatId, messageId, text, replyMarkup = null) {
     if (replyMarkup) editPayload.reply_markup = replyMarkup;
     const res = await tgCall(env, "editMessageText", editPayload);
     if (res.ok) return res;
-    if (res.description && res.description.includes("message is not modified")) {
-      return res;
-    }
+    if (res.description && res.description.includes("message is not modified")) return res;
   }
   const sendPayload = {
     chat_id: chatId,
@@ -134,17 +131,17 @@ function filterProjects(projects, filterKey) {
 }
 
 function filterLabel(filterKey) {
-  if (filterKey === "iran") return "ایران";
-  if (filterKey === "global") return "جهانی (دلاری)";
-  if (filterKey === "ai") return "تحلیل‌شده با AI";
-  return "همه آگهی‌ها";
+  if (filterKey === "iran") return "🇮🇷 پروژه‌های ایران";
+  if (filterKey === "global") return "🌍 پروژه‌های جهانی";
+  if (filterKey === "ai") return "✨ پیشنهاد ویژه AI";
+  return "📋 همه آگهی‌ها";
 }
 
 function formatBudgetShort(p) {
   if (p.currency === "USD") {
-    if (p.budget_min && p.budget_max && p.budget_min !== p.budget_max) return `$${p.budget_min}-$${p.budget_max}`;
+    if (p.budget_min && p.budget_max && p.budget_min !== p.budget_max) return `$${p.budget_min} - $${p.budget_max}`;
     if (p.budget_max) return `up to $${p.budget_max}`;
-    return "Negotiable (USD)";
+    return "توافقی (USD)";
   }
   if (p.currency === "USD_YEAR") {
     return p.budget_max ? `up to $${p.budget_max}/yr` : "ذکر نشده";
@@ -157,139 +154,136 @@ function formatBudgetShort(p) {
   return "توافقی";
 }
 
-function formatPageText(report, items, filterKey, page, totalPages) {
-  const start = page * PAGE_SIZE;
-  const slice = items.slice(start, start + PAGE_SIZE);
-  const lines = [
-    rtlLine(`<b>📡 ${filterLabel(filterKey)} — ${ltrIso(report.report_date)}</b>`),
-    rtlLine(
-      `صفحه <b>${faDigits(page + 1)}</b> از <b>${faDigits(totalPages)}</b> | مجموع: <b>${faDigits(items.length)}</b> آگهی`
-    ),
-    "",
+function homeMenuKeyboard(env, chatId) {
+  const row3 = [
+    { text: "✨ پیشنهاد ویژه AI", callback_data: "c:ai:0" },
+    { text: "📊 وضعیت", callback_data: "cmd:status" },
   ];
-  slice.forEach((p, i) => {
-    const num = start + i + 1;
-    const rawTitle = String(p.title || "");
-    const shortTitle = esc(rawTitle.length > 68 ? rawTitle.slice(0, 68) + "…" : rawTitle);
-    const titleHtml = p.language === "en" ? ltrIso(shortTitle) : shortTitle;
-    const budgetHtml = ltrIso(esc(formatBudgetShort(p)));
-    const aiMark = p.ai_evaluated ? " • AI" : "";
-    lines.push(
-      rtlLine(`<b>${faDigits(num)}. [${faDigits(p.score)}]</b> <a href="${esc(p.url)}">${titleHtml}</a>`) +
-        "\n" +
-        rtlLine(`   ${esc(p.source_fa)} | ${budgetHtml}${aiMark}`)
-    );
-  });
-  lines.push("");
-  lines.push(rtlLine("روی شماره هر آگهی بزن تا پروپوزال و جزئیات در همین پیام باز شود 👇"));
-  return lines.join("\n");
-}
-
-function buildListKeyboard(env, chatId, items, filterKey, page, totalPages) {
-  const start = page * PAGE_SIZE;
-  const slice = items.slice(start, start + PAGE_SIZE);
-  const rows = [];
-
-  // Compact numbered buttons (5 per row) -> opens item detail in the SAME message
-  const numBtns = slice.map((_, i) => ({
-    text: `${faDigits(start + i + 1)}`,
-    callback_data: `v:${filterKey}:${page}:${i}`,
-  }));
-  if (numBtns.length > 0) rows.push(numBtns.slice(0, 5));
-  if (numBtns.length > 5) rows.push(numBtns.slice(5, 10));
-
-  // Pagination row
-  const prevPage = Math.max(0, page - 1);
-  const nextPage = Math.min(totalPages - 1, page + 1);
-  rows.push([
-    { text: page > 0 ? "◀️ قبلی" : "·", callback_data: page > 0 ? `p:${filterKey}:${prevPage}` : "noop" },
-    { text: `📄 ${faDigits(page + 1)}/${faDigits(totalPages)}`, callback_data: "noop" },
-    { text: page < totalPages - 1 ? "بعدی ▶️" : "·", callback_data: page < totalPages - 1 ? `p:${filterKey}:${nextPage}` : "noop" },
-  ]);
-
-  // Filter tabs row
-  const mark = (k, lbl) => (filterKey === k ? `✅ ${lbl}` : lbl);
-  rows.push([
-    { text: mark("all", "همه"), callback_data: "p:all:0" },
-    { text: mark("iran", "ایران"), callback_data: "p:iran:0" },
-    { text: mark("global", "جهانی"), callback_data: "p:global:0" },
-    { text: mark("ai", "AI"), callback_data: "p:ai:0" },
-  ]);
-
-  // Scrollable WebApp dashboard + admin-only scan
-  const bottomRow = [{ text: "📱 صفحه کامل قابل اسکرول", web_app: { url: dashboardUrl(env) } }];
   if (isAdmin(env, chatId)) {
-    bottomRow.push({ text: "🔍 اسکن فوری", callback_data: "cmd:scan" });
+    row3.push({ text: "🔍 اسکن", callback_data: "cmd:scan" });
   }
-  rows.push(bottomRow);
-  return { inline_keyboard: rows };
-}
-
-function buildDetailKeyboard(env, p, filterKey, page, idx) {
   return {
     inline_keyboard: [
-      [{ text: "🔗 مشاهده و ارسال پیشنهاد", url: p.url }],
+      [{ text: "📱 باز کردن همه آگهی‌ها (صفحه شیک)", web_app: { url: dashboardUrl(env) } }],
       [
-        { text: "🔄 پروپوزال جدید", callback_data: `r:${filterKey}:${page}:${idx}` },
-        { text: "✂️ کوتاه‌ترش کن", callback_data: `s:${filterKey}:${page}:${idx}` },
+        { text: "🇮🇷 پروژه‌های ایران", callback_data: "c:iran:0" },
+        { text: "🌍 پروژه‌های جهانی", callback_data: "c:global:0" },
       ],
-      [
-        { text: "🗺️ نقشه اجرا", callback_data: `m:${filterKey}:${page}:${idx}` },
-        { text: "🔙 بازگشت به لیست", callback_data: `p:${filterKey}:${page}` },
-      ],
-      [{ text: "📱 صفحه کامل قابل اسکرول", web_app: { url: dashboardUrl(env) } }],
+      row3,
     ],
   };
 }
 
-function formatDetailText(p, globalNum, extraProposal = null, extraLabel = null) {
-  const titleHtml = p.language === "en" ? ltrIso(esc(p.title)) : esc(p.title);
+function showHome(env, chatId, messageId = null) {
+  const text = [
+    rtlLine("<b>رادار هوشمند پروژه‌های فریلنسری 🚀</b>"),
+    "",
+    rtlLine("برای مرور راحت و سریع همه آگهی‌ها با فونت خوانا، دکمه اول را بزن؛ یا همین‌جا کارت‌به‌کارت ورق بزن."),
+  ].join("\n");
+  return upsertMsg(env, chatId, messageId, text, homeMenuKeyboard(env, chatId));
+}
+
+function cardKeyboard(p, filterKey, idx, total) {
+  const hasPrev = idx > 0;
+  const hasNext = idx < total - 1;
+  return {
+    inline_keyboard: [
+      [
+        { text: hasPrev ? "▶️ قبلی" : "·", callback_data: hasPrev ? `c:${filterKey}:${idx - 1}` : "noop" },
+        { text: `${faDigits(idx + 1)} از ${faDigits(total)}`, callback_data: "noop" },
+        { text: hasNext ? "بعدی ◀️" : "·", callback_data: hasNext ? `c:${filterKey}:${idx + 1}` : "noop" },
+      ],
+      [
+        { text: "🔗 رفتن به آگهی", url: p.url },
+        { text: "🔄 پروپوزال جدید", callback_data: `r:${filterKey}:${idx}` },
+      ],
+      [
+        { text: "✂️ کوتاه‌تر", callback_data: `s:${filterKey}:${idx}` },
+        { text: "🗺️ نقشه اجرا", callback_data: `m:${filterKey}:${idx}` },
+        { text: "🏠 منو", callback_data: "cmd:home" },
+      ],
+    ],
+  };
+}
+
+function formatCardText(p, filterKey, extraProposal = null, extraLabel = null) {
+  const isEn = p.language === "en";
+  const titleHtml = isEn ? ltrIso(esc(p.title)) : esc(p.title);
   const budgetHtml = ltrIso(esc(formatBudgetShort(p)));
-  const aiLine = p.ai_evaluated
-    ? rtlLine(
-        `💰 قیمت/زمان AI: <b>${esc(p.ai_suggested_price || "—")}</b> (${esc(p.ai_estimated_time || "—")})`
-      ) +
+  const aiMeta = p.ai_evaluated
+    ? rtlLine(`✨ برآورد AI: <b>${esc(p.ai_suggested_price || "—")}</b> (${esc(p.ai_estimated_time || "—")})`) +
       (p.ai_win_angle ? `\n${rtlLine(`🎯 نکته طلایی: ${esc(p.ai_win_angle)}`)}` : "")
     : "";
-  const proposal = extraProposal ?? p.proposal_draft ?? "";
-  const bidiProp = proposal ? cleanBidiProposal(proposal, p.language || "fa") : "";
-  const propLabel = extraLabel || "پیشنهاد آماده ارسال:";
-  const propBlock = bidiProp
-    ? `\n\n${rtlLine(`<b>${esc(propLabel)}</b>`)}\n<pre>${esc(bidiProp.slice(0, 2200))}</pre>`
+
+  const rawProposal = extraProposal ?? p.proposal_draft ?? "";
+  const cleanProp = rawProposal ? cleanBidiProposal(rawProposal, isEn ? "en" : "fa") : "";
+  const propLabel = extraLabel || "پروپوزال آماده (لمس کن و کپی بگیر):";
+  const propBlock = cleanProp
+    ? `\n\n${rtlLine(`<b>${esc(propLabel)}</b>`)}\n<pre>${esc(cleanProp.slice(0, 2100))}</pre>`
     : "";
 
   return [
-    rtlLine(`<b>#${faDigits(globalNum)} — ${titleHtml}</b>`),
-    rtlLine(`⭐ امتیاز: <b>${faDigits(p.score)}/۱۰۰</b> | ${esc(p.source_fa)} | ${esc(p.category || "")}`),
-    rtlLine(`💵 بودجه: ${budgetHtml}`),
-    aiLine,
+    rtlLine(`<b>${filterLabel(filterKey)}</b>  •  ${esc(p.source_fa)}`),
+    "",
+    rtlLine(`<b>${titleHtml}</b>`),
+    rtlLine(`⭐ امتیاز: <b>${faDigits(p.score)}/۱۰۰</b>  |  💵 ${budgetHtml}`),
+    aiMeta,
     propBlock,
   ]
-    .filter(Boolean)
+    .filter((ln) => ln !== "")
     .join("\n");
 }
 
-async function renderPage(env, chatId, messageId, filterKey, reqPage) {
+async function renderCard(env, chatId, messageId, filterKey, reqIdx, mode = "view") {
   const report = await fetchLatestReport(env);
   const items = filterProjects(report.projects, filterKey);
   if (!items.length) {
-    const emptyText =
-      rtlLine(`<b>${filterLabel(filterKey)}</b>`) + "\n" + rtlLine("در حال حاضر موردی در این فیلتر ثبت نشده است.");
-    return upsertMsg(env, chatId, messageId, emptyText, buildListKeyboard(env, chatId, [], filterKey, 0, 1));
+    return upsertMsg(
+      env,
+      chatId,
+      messageId,
+      rtlLine("در حال حاضر آگهی‌ای در این بخش نیست."),
+      homeMenuKeyboard(env, chatId)
+    );
   }
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-  const page = Math.max(0, Math.min(totalPages - 1, Number(reqPage) || 0));
-  const text = formatPageText(report, items, filterKey, page, totalPages);
-  const kb = buildListKeyboard(env, chatId, items, filterKey, page, totalPages);
-  return upsertMsg(env, chatId, messageId, text, kb);
+  const idx = Math.max(0, Math.min(items.length - 1, Number(reqIdx) || 0));
+  const project = items[idx];
+  const kb = cardKeyboard(project, filterKey, idx, items.length);
+
+  if (mode === "plan") {
+    const steps = (project.ai_execution_plan || [])
+      .map((s, i) => rtlLine(`${faDigits(i + 1)}. ${esc(s)}`))
+      .join("\n");
+    const desc = cleanBidiProposal((project.description || "").slice(0, 950), project.language || "fa");
+    const msg = [
+      rtlLine(`<b>🗺️ نقشه اجرا — ${project.language === "en" ? ltrIso(esc(project.title)) : esc(project.title)}</b>`),
+      "",
+      project.ai_suggested_price ? rtlLine(`💰 قیمت پیشنهادی: <b>${esc(project.ai_suggested_price)}</b>`) : "",
+      project.ai_estimated_time ? rtlLine(`⏱️ زمان تخمینی: <b>${esc(project.ai_estimated_time)}</b>`) : "",
+      project.ai_win_angle ? rtlLine(`🎯 نکته طلایی: ${esc(project.ai_win_angle)}`) : "",
+      steps ? `\n${rtlLine("<b>مراحل اجرا:</b>")}\n${steps}` : "",
+      `\n${rtlLine("<b>شرح آگهی:</b>")}\n${esc(desc || "شرح ثبت نشده است.")}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return upsertMsg(env, chatId, messageId, msg, kb);
+  }
+
+  if (mode === "regen" || mode === "short") {
+    const rewritten = await callGeminiRewrite(env, project, mode);
+    const label = mode === "short" ? "✂️ نسخه کوتاه و آماده ارسال:" : "🔄 پروپوزال جدید:";
+    return upsertMsg(env, chatId, messageId, formatCardText(project, filterKey, rewritten, label), kb);
+  }
+
+  return upsertMsg(env, chatId, messageId, formatCardText(project, filterKey), kb);
 }
 
 async function triggerGitHubScan(env, chatId, market = "all") {
   if (!isAdmin(env, chatId)) {
-    return { ok: false, msg: "اجرای اسکن دستی فقط برای مدیر ربات فعال است؛ تو می‌توانی همه آگهی‌های جدید و پروپوزال‌ساز را آزادانه استفاده کنی." };
+    return { ok: false, msg: "اجرای اسکن دستی فقط برای مدیر ربات فعال است؛ همه آگهی‌ها و پروپوزال‌ساز برای تو آزاد است." };
   }
   if (!env.GITHUB_TOKEN) {
-    return { ok: false, msg: "متغیر GITHUB_TOKEN در تنظیمات Cloudflare Worker تنظیم نشده است (برای فعال‌سازی اسکن فوری اضافه‌اش کن)." };
+    return { ok: false, msg: "برای فعال شدن اسکن فوری از تلگرام، کلید GITHUB_TOKEN را در تنظیمات Cloudflare Worker اضافه کن." };
   }
   const repo = env.GITHUB_REPO || DEFAULT_REPO;
   const resp = await fetch(
@@ -306,24 +300,22 @@ async function triggerGitHubScan(env, chatId, market = "all") {
     }
   );
   if (resp.status === 204) {
-    return { ok: true, msg: "✅ اسکن ابری روی GitHub Actions شروع شد! حدود ۱ تا ۲ دقیقه دیگر لیست جدید ارسال می‌شود." };
+    return { ok: true, msg: "✅ اسکن ابری شروع شد! حدود ۱ تا ۲ دقیقه دیگر لیست جدید می‌رسد." };
   }
   const errTxt = await resp.text();
-  return { ok: false, msg: `خطا در شروع اسکن (HTTP ${resp.status}): ${errTxt.slice(0, 140)}` };
+  return { ok: false, msg: `خطا در شروع اسکن (HTTP ${resp.status}): ${errTxt.slice(0, 120)}` };
 }
 
 async function callGeminiRewrite(env, project, mode) {
-  if (!env.GEMINI_API_KEY) {
-    return "GEMINI_API_KEY در Cloudflare Worker تنظیم نشده است.";
-  }
+  if (!env.GEMINI_API_KEY) return "کلید GEMINI_API_KEY در Worker تنظیم نشده است.";
   const isEn = project.language === "en";
   const instruction = isEn
     ? mode === "short"
-      ? "Write a crisp, human, high-converting 4-line freelance proposal in 100% pure English (strict LTR, zero Persian/Arabic characters, no clichés). Return only the proposal text."
-      : "Write a fresh, natural, non-cliché freelance proposal (80-120 words) in 100% pure English (strict LTR, zero Persian/Arabic characters, use '- ' bullets, specific hook, 2 steps, 1 smart question). Return only the proposal text."
+      ? "Write a crisp, human 4-line freelance proposal in 100% pure English (strict LTR, zero Persian/Arabic characters, no clichés). Return only the proposal text."
+      : "Write a fresh, natural, non-cliché freelance proposal (80-120 words) in 100% pure English (strict LTR, zero Persian/Arabic characters, '- ' bullets, specific hook, 2 steps, 1 smart question). Return only the proposal text."
     : mode === "short"
-      ? "یک نسخه خیلی کوتاه، صمیمی، تیز و مستقیم (حداکثر ۴ خط، بدون کلیشه) به زبان فارسی بنویس. قانون اکید راست‌به‌چپ (RTL): هر خط حتماً با یک کلمه فارسی شروع شود، از بولت «• » و علائم فارسی (، و ؟) استفاده کن و فقط متن نهایی پروپوزال را برگردان."
-      : "یک پروپوزال کاملاً جدید با زاویه دید متفاوت، طبیعی و غیرکلیشه‌ای (۸۰ تا ۱۳۰ کلمه، شامل قلاب اختصاصی، ۲ گام اجرایی و ۱ سوال فنی) به زبان فارسی بنویس. قانون اکید راست‌به‌چپ (RTL): هر خط و بولت حتماً با یک کلمه فارسی شروع شود، هرگز خط را با کلمه انگلیسی یا «- » شروع نکن، از «• » و علائم فارسی (، و ؟) استفاده کن و فقط متن نهایی پروپوزال را برگردان.";
+      ? "یک نسخه خیلی کوتاه، صمیمی، تیز و مستقیم (حداکثر ۴ خط، بدون کلیشه) به زبان فارسی بنویس. قانون اکید راست‌به‌چپ (RTL): هر خط حتماً با کلمه فارسی شروع شود، از «• » و علائم فارسی (، و ؟) استفاده کن و فقط متن نهایی را برگردان."
+      : "یک پروپوزال کاملاً جدید، طبیعی و غیرکلیشه‌ای (۸۰ تا ۱۳۰ کلمه، شامل قلاب اختصاصی، ۲ گام اجرایی و ۱ سوال فنی) به زبان فارسی بنویس. قانون اکید راست‌به‌چپ (RTL): هر خط و بولت حتماً با کلمه فارسی شروع شود، هرگز خط را با انگلیسی یا «- » شروع نکن، از «• » و علائم فارسی (، و ؟) استفاده کن و فقط متن نهایی را برگردان.";
 
   const userInput =
     `Title: ${project.title}\n` +
@@ -331,8 +323,7 @@ async function callGeminiRewrite(env, project, mode) {
     `Budget: ${formatBudgetShort(project)}\n` +
     `Description: ${(project.description || "").slice(0, 1400)}`;
 
-  const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
-  for (const model of models) {
+  for (const model of ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]) {
     try {
       const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
@@ -354,47 +345,35 @@ async function callGeminiRewrite(env, project, mode) {
       continue;
     }
   }
-  return "در لحظه خطایی در اتصال به Gemini رخ داد؛ لطفاً چند ثانیه بعد دوباره بزن.";
+  return "در لحظه خطایی در اتصال به Gemini رخ داد؛ چند ثانیه بعد دوباره بزن.";
+}
+
+async function handleStatus(env, chatId, messageId = null) {
+  const report = await fetchLatestReport(env);
+  const st = report.stats || {};
+  const msg = [
+    rtlLine("<b>📊 وضعیت آخرین اسکن ابری</b>"),
+    "",
+    rtlLine(`📅 تاریخ: ${ltrIso(report.report_date)} (${ltrIso(st.generated_at || "")})`),
+    rtlLine(`🔎 کل آگهی یکتا: <b>${faDigits(st.total_fetched ?? 0)}</b>`),
+    rtlLine(`✅ مناسب و آماده: <b>${faDigits(st.qualified_total ?? 0)}</b> (جدید: ${faDigits(st.new_qualified ?? 0)})`),
+    rtlLine(`✨ تحلیل‌شده با AI: <b>${faDigits(st.ai_evaluated ?? 0)}</b>`),
+  ].join("\n");
+  return upsertMsg(env, chatId, messageId, msg, homeMenuKeyboard(env, chatId));
 }
 
 async function handleCommand(env, chatId, cmdText) {
   const cmd = cmdText.trim().split(/\s+/)[0].toLowerCase().replace(/@.*$/, "");
-  if (cmd === "/top") return renderPage(env, chatId, null, "all", 0);
-  if (cmd === "/iran") return renderPage(env, chatId, null, "iran", 0);
-  if (cmd === "/global") return renderPage(env, chatId, null, "global", 0);
-  if (cmd === "/ai") return renderPage(env, chatId, null, "ai", 0);
+  if (cmd === "/top") return renderCard(env, chatId, null, "all", 0);
+  if (cmd === "/iran") return renderCard(env, chatId, null, "iran", 0);
+  if (cmd === "/global") return renderCard(env, chatId, null, "global", 0);
+  if (cmd === "/ai") return renderCard(env, chatId, null, "ai", 0);
+  if (cmd === "/status") return handleStatus(env, chatId, null);
   if (cmd === "/scan") {
     const res = await triggerGitHubScan(env, chatId, "all");
-    return sendMsgSimple(env, chatId, rtlLine(esc(res.msg)), "all");
+    return upsertMsg(env, chatId, null, rtlLine(esc(res.msg)), homeMenuKeyboard(env, chatId));
   }
-  if (cmd === "/status") {
-    const report = await fetchLatestReport(env);
-    const st = report.stats || {};
-    const msg = [
-      rtlLine("<b>📊 وضعیت آخرین اجرای ابری</b>"),
-      rtlLine(`📅 تاریخ: ${ltrIso(report.report_date)} (${ltrIso(st.generated_at || "")})`),
-      rtlLine(`🔎 کل آگهی یکتا: <b>${faDigits(st.total_fetched ?? 0)}</b>`),
-      rtlLine(`✅ واجد شرایط: <b>${faDigits(st.qualified_total ?? 0)}</b> (جدید: ${faDigits(st.new_qualified ?? 0)})`),
-      rtlLine(`🤖 ایجنت AI: ${ltrIso(esc(st.ai_status || "—"))}`),
-    ].join("\n");
-    return upsertMsg(env, chatId, null, msg, {
-      inline_keyboard: [
-        [{ text: "📱 صفحه کامل قابل اسکرول", web_app: { url: dashboardUrl(env) } }],
-        [{ text: "📋 مرور همه آگهی‌ها", callback_data: "p:all:0" }],
-      ],
-    });
-  }
-  // /start, /help, or unknown -> show page 1 directly (single message!)
-  return renderPage(env, chatId, null, "all", 0);
-}
-
-async function sendMsgSimple(env, chatId, text, filterKey) {
-  return upsertMsg(env, chatId, null, text, {
-    inline_keyboard: [
-      [{ text: "📱 صفحه کامل قابل اسکرول", web_app: { url: dashboardUrl(env) } }],
-      [{ text: "📋 بازگشت به لیست آگهی‌ها", callback_data: `p:${filterKey}:0` }],
-    ],
-  });
+  return showHome(env, chatId, null);
 }
 
 async function handleCallback(env, cb) {
@@ -403,101 +382,43 @@ async function handleCallback(env, cb) {
   const data = String(cb.data || "");
 
   if (data === "noop") return answerCb(env, cb.id);
-
+  if (data === "cmd:home") { await answerCb(env, cb.id); return showHome(env, chatId, messageId); }
+  if (data === "cmd:status") { await answerCb(env, cb.id); return handleStatus(env, chatId, messageId); }
   if (data === "cmd:scan") {
-    await answerCb(env, cb.id, "در حال بررسی مجوز و شروع اسکن...");
+    await answerCb(env, cb.id, "در حال بررسی...");
     const res = await triggerGitHubScan(env, chatId, "all");
-    return upsertMsg(env, chatId, messageId, rtlLine(esc(res.msg)), {
-      inline_keyboard: [[{ text: "🔙 بازگشت به لیست", callback_data: "p:all:0" }]],
-    });
+    return upsertMsg(env, chatId, messageId, rtlLine(esc(res.msg)), homeMenuKeyboard(env, chatId));
   }
 
-  if (data === "cmd:status") {
-    await answerCb(env, cb.id, "دریافت وضعیت...");
-    const report = await fetchLatestReport(env);
-    const st = report.stats || {};
-    const msg = [
-      rtlLine("<b>📊 وضعیت آخرین اجرای ابری</b>"),
-      rtlLine(`📅 تاریخ: ${ltrIso(report.report_date)} (${ltrIso(st.generated_at || "")})`),
-      rtlLine(`🔎 کل آگهی یکتا: <b>${faDigits(st.total_fetched ?? 0)}</b>`),
-      rtlLine(`✅ واجد شرایط: <b>${faDigits(st.qualified_total ?? 0)}</b> (جدید: ${faDigits(st.new_qualified ?? 0)})`),
-      rtlLine(`🤖 ایجنت AI: ${ltrIso(esc(st.ai_status || "—"))}`),
-    ].join("\n");
-    return upsertMsg(env, chatId, messageId, msg, {
-      inline_keyboard: [
-        [{ text: "📱 صفحه کامل قابل اسکرول", web_app: { url: dashboardUrl(env) } }],
-        [{ text: "🔙 بازگشت به لیست", callback_data: "p:all:0" }],
-      ],
-    });
-  }
-
-  // Backward compatibility for old buttons
-  if (data === "cmd:top") { await answerCb(env, cb.id); return renderPage(env, chatId, messageId, "all", 0); }
-  if (data === "cmd:iran") { await answerCb(env, cb.id); return renderPage(env, chatId, messageId, "iran", 0); }
-  if (data === "cmd:global") { await answerCb(env, cb.id); return renderPage(env, chatId, messageId, "global", 0); }
+  // Backward compatibility for older buttons
+  if (data === "cmd:top") { await answerCb(env, cb.id); return renderCard(env, chatId, messageId, "all", 0); }
+  if (data === "cmd:iran") { await answerCb(env, cb.id); return renderCard(env, chatId, messageId, "iran", 0); }
+  if (data === "cmd:global") { await answerCb(env, cb.id); return renderCard(env, chatId, messageId, "global", 0); }
 
   const parts = data.split(":");
   const action = parts[0];
 
-  if (action === "p" && parts.length >= 3) {
+  if (action === "p" && parts.length >= 2) {
     await answerCb(env, cb.id);
-    return renderPage(env, chatId, messageId, parts[1], Number(parts[2]) || 0);
+    return renderCard(env, chatId, messageId, parts[1], 0);
   }
-
-  if (["v", "r", "s", "m"].includes(action) && parts.length >= 4) {
-    const filterKey = parts[1];
-    const page = Number(parts[2]) || 0;
-    const idx = Number(parts[3]) || 0;
-
-    if (action === "r" || action === "s") {
-      const lastTs = userCooldowns.get(chatId) || 0;
-      const waitMs = REWRITE_COOLDOWN_MS - (Date.now() - lastTs);
-      if (waitMs > 0) {
-        return answerCb(env, cb.id, `لطفاً ${Math.ceil(waitMs / 1000)} ثانیه صبر کن.`, true);
-      }
-      userCooldowns.set(chatId, Date.now());
+  if (action === "c" && parts.length >= 3) {
+    await answerCb(env, cb.id);
+    return renderCard(env, chatId, messageId, parts[1], Number(parts[2]) || 0, "view");
+  }
+  if (action === "m" && parts.length >= 3) {
+    await answerCb(env, cb.id, "نقشه اجرا...");
+    return renderCard(env, chatId, messageId, parts[1], Number(parts[2]) || 0, "plan");
+  }
+  if ((action === "r" || action === "s") && parts.length >= 3) {
+    const lastTs = userCooldowns.get(chatId) || 0;
+    const waitMs = REWRITE_COOLDOWN_MS - (Date.now() - lastTs);
+    if (waitMs > 0) {
+      return answerCb(env, cb.id, `لطفاً ${Math.ceil(waitMs / 1000)} ثانیه صبر کن.`, true);
     }
-
-    await answerCb(
-      env,
-      cb.id,
-      action === "v" ? "در حال باز کردن..." : action === "m" ? "نمایش نقشه اجرا..." : "در حال نوشتن با Gemini..."
-    );
-
-    const report = await fetchLatestReport(env);
-    const items = filterProjects(report.projects, filterKey);
-    const globalIdx = page * PAGE_SIZE + idx;
-    const project = items[globalIdx];
-    if (!project) {
-      return renderPage(env, chatId, messageId, filterKey, 0);
-    }
-
-    const kb = buildDetailKeyboard(env, project, filterKey, page, idx);
-    if (action === "v") {
-      return upsertMsg(env, chatId, messageId, formatDetailText(project, globalIdx + 1), kb);
-    }
-    if (action === "m") {
-      const steps = (project.ai_execution_plan || [])
-        .map((s, i) => rtlLine(`${faDigits(i + 1)}. ${esc(s)}`))
-        .join("\n");
-      const desc = cleanBidiProposal((project.description || "").slice(0, 900), project.language || "fa");
-      const msg = [
-        rtlLine(`<b>🗺️ نقشه اجرا و جزئیات — ${project.language === "en" ? ltrIso(esc(project.title)) : esc(project.title)}</b>`),
-        rtlLine(`💰 قیمت پیشنهادی AI: <b>${esc(project.ai_suggested_price || "—")}</b>`),
-        rtlLine(`⏱️ زمان تخمینی: <b>${esc(project.ai_estimated_time || "—")}</b>`),
-        project.ai_win_angle ? rtlLine(`🎯 نکته طلایی: ${esc(project.ai_win_angle)}`) : "",
-        steps ? `\n${rtlLine("<b>مراحل اجرا:</b>")}\n${steps}` : "",
-        `\n${rtlLine("<b>شرح آگهی:</b>")}\n${esc(desc)}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      return upsertMsg(env, chatId, messageId, msg, kb);
-    }
-    if (action === "r" || action === "s") {
-      const rewritten = await callGeminiRewrite(env, project, action === "s" ? "short" : "regen");
-      const label = action === "s" ? "✂️ نسخه کوتاه و تیز:" : "🔄 پروپوزال جدید (زاویه متفاوت):";
-      return upsertMsg(env, chatId, messageId, formatDetailText(project, globalIdx + 1, rewritten, label), kb);
-    }
+    userCooldowns.set(chatId, Date.now());
+    await answerCb(env, cb.id, "در حال نوشتن با Gemini...");
+    return renderCard(env, chatId, messageId, parts[1], Number(parts[2]) || 0, action === "s" ? "short" : "regen");
   }
 
   return answerCb(env, cb.id);
@@ -506,7 +427,6 @@ async function handleCallback(env, cb) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-
     if (request.method === "GET" && url.pathname === "/setup-webhook") {
       if (env.WEBHOOK_SECRET && url.searchParams.get("secret") !== env.WEBHOOK_SECRET) {
         return new Response("Forbidden", { status: 403 });
@@ -519,42 +439,32 @@ export default {
       });
       const cmdRes = await tgCall(env, "setMyCommands", {
         commands: [
-          { command: "start", description: "باز کردن لیست صفحه‌بندی‌شده آگهی‌ها" },
-          { command: "top", description: "همه آگهی‌های برتر" },
-          { command: "iran", description: "فقط پروژه‌های ایرانی" },
-          { command: "global", description: "فقط پروژه‌های جهانی (دلاری)" },
-          { command: "ai", description: "فقط آگهی‌های تحلیل‌شده با AI" },
-          { command: "status", description: "آمار آخرین اجرای ابری" },
-          { command: "scan", description: "اسکن فوری (فقط مدیر ربات)" },
+          { command: "start", description: "منوی اصلی و داشبورد شیک" },
+          { command: "iran", description: "مرور پروژه‌های ایران" },
+          { command: "global", description: "مرور پروژه‌های جهانی (دلاری)" },
+          { command: "ai", description: "پیشنهادهای ویژه AI" },
+          { command: "top", description: "مرور همه آگهی‌ها" },
+          { command: "status", description: "وضعیت آخرین اسکن" },
+          { command: "scan", description: "اسکن فوری (مدیر)" },
         ],
       });
       return Response.json({ webhookUrl, hookRes, cmdRes });
     }
-
     if (request.method !== "POST") {
-      return new Response("Freelance Scout Telegram Bot Worker OK (multi-user v2)", { status: 200 });
+      return new Response("Freelance Scout Telegram Bot Worker OK (clean v3)", { status: 200 });
     }
-
     if (env.WEBHOOK_SECRET) {
       const headerSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token");
-      if (headerSecret !== env.WEBHOOK_SECRET) {
-        return new Response("Unauthorized", { status: 401 });
-      }
+      if (headerSecret !== env.WEBHOOK_SECRET) return new Response("Unauthorized", { status: 401 });
     }
-
     const update = await request.json().catch(() => null);
     if (!update) return new Response("OK", { status: 200 });
-
     const senderChat = String(
       update.message?.chat?.id || update.callback_query?.message?.chat?.id || ""
     );
     if (!senderChat) return new Response("OK", { status: 200 });
-
-    if (update.message?.text) {
-      ctx.waitUntil(handleCommand(env, senderChat, update.message.text));
-    } else if (update.callback_query) {
-      ctx.waitUntil(handleCallback(env, update.callback_query));
-    }
+    if (update.message?.text) ctx.waitUntil(handleCommand(env, senderChat, update.message.text));
+    else if (update.callback_query) ctx.waitUntil(handleCallback(env, update.callback_query));
     return new Response("OK", { status: 200 });
   },
 };

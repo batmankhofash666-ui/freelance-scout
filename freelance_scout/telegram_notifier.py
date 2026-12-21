@@ -62,61 +62,47 @@ def build_single_report_payload(
     selected: list[Project],
     pool_count: int,
     report_date: str,
-    max_chars: int = 3850,
+    max_chars: int = 3600,
 ) -> tuple[str, dict[str, Any]]:
-    """Build ONE compact, scrollable RTL Telegram message summarizing up to 20 top opportunities."""
-    header_lines = [
-        rtl_line(f"<b>📡 رادار ۲۴/۷ فریلنسری — {ltr_iso(report_date)}</b>"),
-        rtl_line(
-            f"<b>{to_fa_digits(len(selected))}</b> فرصت برتر جدید از میان "
-            f"<b>{to_fa_digits(pool_count)}</b> آگهی واجد شرایط:"
-        ),
+    """Build ONE crisp, airy RTL Telegram message highlighting top new opportunities."""
+    preview = selected[:8]
+    lines = [
+        rtl_line(f"<b>📡 پروژه‌های جدید امروز — {ltrIso_date(report_date)}</b>"),
+        rtl_line(f"مجموع: <b>{to_fa_digits(pool_count)}</b> آگهی مناسب (نمایش {to_fa_digits(len(preview))} مورد برتر)"),
         "",
     ]
-    lines = list(header_lines)
     current_len = sum(len(x) + 1 for x in lines)
-    shown = 0
 
-    for idx, p in enumerate(selected, start=1):
-        title_clean = html.escape(p.title[:72] + ("…" if len(p.title) > 72 else ""))
+    for idx, p in enumerate(preview, start=1):
+        title_clean = html.escape(p.title[:60] + ("…" if len(p.title) > 60 else ""))
         title_html = ltr_iso(title_clean) if p.language == "en" else title_clean
-        ai_tag = f" • AI:{html.escape(p.ai_can_deliver)}" if p.ai_evaluated else ""
         budget_html = ltr_iso(html.escape(format_budget(p)))
-        source_html = html.escape(p.source_fa)
-        entry = (
-            f"{rtl_line(f'<b>{to_fa_digits(idx)}. [{to_fa_digits(p.score)}]</b> <a href=\"{html.escape(p.url, quote=True)}\">{title_html}</a>')}\n"
-            f"{rtl_line(f'   {source_html} | {budget_html}{ai_tag}')}"
+        entry = rtl_line(
+            f'<b>{to_fa_digits(idx)}.</b> <a href="{html.escape(p.url, quote=True)}">{title_html}</a> — {budget_html}'
         )
-        if current_len + len(entry) + 120 > max_chars:
-            remaining = len(selected) - shown
-            if remaining > 0:
-                lines.append(
-                    rtl_line(f"… و <b>{to_fa_digits(remaining)}</b> آگهی دیگر داخل داشبورد و دکمه‌های صفحه‌بندی.")
-                )
+        if current_len + len(entry) + 100 > max_chars:
             break
         lines.append(entry)
         current_len += len(entry) + 1
-        shown += 1
 
     lines.append("")
-    lines.append(rtl_line("برای دیدن همه آگهی‌ها در یک صفحه قابل اسکرول یا ساخت پروپوزال، از دکمه‌های زیر استفاده کن 👇"))
+    lines.append(rtl_line("برای مرور راحت با فونت خوانا و کپی فوری پروپوزال، دکمه اول را بزن 👇"))
 
     reply_markup = {
         "inline_keyboard": [
-            [{"text": "📱 صفحه کامل قابل اسکرول", "web_app": {"url": DASHBOARD_URL}}],
+            [{"text": "📱 مشاهده همه آگهی‌ها (صفحه شیک)", "web_app": {"url": DASHBOARD_URL}}],
             [
-                {"text": "📋 مرور و پروپوزال‌ها", "callback_data": "p:all:0"},
-                {"text": "🔍 اسکن فوری", "callback_data": "cmd:scan"},
+                {"text": "🇮🇷 مرور ایران", "callback_data": "c:iran:0"},
+                {"text": "🌍 مرور جهانی", "callback_data": "c:global:0"},
+                {"text": "✨ ویژه AI", "callback_data": "c:ai:0"},
             ],
-            [
-                {"text": "🇮🇷 ایران", "callback_data": "p:iran:0"},
-                {"text": "🌍 جهانی", "callback_data": "p:global:0"},
-                {"text": "🤖 AI", "callback_data": "p:ai:0"},
-            ],
-            [{"text": "📊 وضعیت", "callback_data": "cmd:status"}],
         ]
     }
     return "\n".join(lines), reply_markup
+
+
+def ltrIso_date(report_date: str) -> str:
+    return ltr_iso(report_date)
 
 
 def _send_telegram_message(
