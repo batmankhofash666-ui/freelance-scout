@@ -310,7 +310,7 @@ def _build_html(
   }}
   .card:hover {{ border-color: var(--accent); }}
   .card.ai-card {{ border-color: rgba(167, 139, 250, 0.5); }}
-  .card-title {{ margin: 0; font-size: 1.07rem; font-weight: 700; }}
+  .card-title {{ margin: 0; font-size: 1.07rem; font-weight: 700; unicode-bidi: isolate; }}
   .card-title a {{ color: var(--text); text-decoration: none; }}
   .card-title a:hover {{ color: var(--accent); }}
   .badges {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }}
@@ -321,6 +321,7 @@ def _build_html(
     background: var(--surface-2);
     border: 1px solid var(--border);
     color: var(--text);
+    unicode-bidi: isolate;
   }}
   .badge.score-high {{ background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #86efac; }}
   .badge.score-mid {{ background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.45); color: #7dd3fc; }}
@@ -337,7 +338,7 @@ def _build_html(
     font-size: 0.87rem;
     color: var(--muted);
   }}
-  .meta-row strong {{ color: var(--text); }}
+  .meta-row strong {{ color: var(--text); unicode-bidi: isolate; }}
   .skills {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }}
   .skill {{
     font-size: 0.74rem;
@@ -346,6 +347,7 @@ def _build_html(
     border: 1px solid var(--border);
     border-radius: 6px;
     color: #cbd5e1;
+    unicode-bidi: isolate;
   }}
   .ai-box {{
     margin-top: 10px;
@@ -379,6 +381,14 @@ def _build_html(
     font-family: inherit;
     font-size: 0.86rem;
     color: #e2e8f0;
+    unicode-bidi: plaintext;
+    overflow-wrap: anywhere;
+  }}
+  @media (max-width: 640px) {{
+    .container {{ padding: 14px 10px 48px; }}
+    .controls {{ padding: 10px; gap: 8px; }}
+    .controls select {{ flex: 1 1 46%; min-width: 120px; }}
+    .card {{ padding: 14px 12px; }}
   }}
   details ol {{ margin: 8px 0 2px; padding-right: 22px; font-size: 0.85rem; color: #e2e8f0; }}
   .actions {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }}

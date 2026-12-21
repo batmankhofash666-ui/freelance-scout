@@ -13,6 +13,35 @@ from .reporter import format_budget
 
 DASHBOARD_URL = "https://batmankhofash666-ui.github.io/freelance-scout/"
 
+RLM = "\u200F"  # Right-to-Left Mark
+LRM = "\u200E"  # Left-to-Right Mark
+LRI = "\u2066"  # Left-to-Right Isolate
+PDI = "\u2069"  # Pop Directional Isolate
+
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def to_fa_digits(value: int | str) -> str:
+    return str(value).translate(_FA_DIGITS)
+
+
+def ltr_iso(text: str) -> str:
+    """Isolate an inline LTR token (USD, numbers, English titles, handles) inside RTL text."""
+    s = str(text or "").strip()
+    return f"{LRI}{s}{PDI}" if s else ""
+
+
+def rtl_line(text: str) -> str:
+    """Force Telegram to treat a Persian line as RTL regardless of leading emoji/digits/English."""
+    return f"{RLM}{text}" if text else ""
+
+
+def bidi_block(text: str, lang: str = "fa") -> str:
+    """Apply clean per-line BiDi direction marks to a multi-line proposal/reply."""
+    mark = LRM if lang == "en" else RLM
+    lines = str(text or "").strip().splitlines()
+    return "\n".join(f"{mark}{ln}" if ln.strip() else "" for ln in lines)
+
 
 def resolve_telegram_creds(cfg: dict[str, Any]) -> tuple[str, str]:
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or str(cfg.get("bot_token") or "")).strip()
@@ -29,87 +58,65 @@ def safe_callback_data(prefix: str, uid: str) -> str:
     return f"{prefix}:h_{short_hash}"
 
 
-def build_summary_payload(
+def build_single_report_payload(
     selected: list[Project],
     pool_count: int,
     report_date: str,
+    max_chars: int = 3850,
 ) -> tuple[str, dict[str, Any]]:
-    lines = [
-        f"<b>رادار ۲۴/۷ فریلنسری — {html.escape(report_date)}</b>",
-        f"فرصت‌های جدید و برتر: <b>{len(selected)}</b> از <b>{pool_count}</b>",
+    """Build ONE compact, scrollable RTL Telegram message summarizing up to 20 top opportunities."""
+    header_lines = [
+        rtl_line(f"<b>📡 رادار ۲۴/۷ فریلنسری — {ltr_iso(report_date)}</b>"),
+        rtl_line(
+            f"<b>{to_fa_digits(len(selected))}</b> فرصت برتر جدید از میان "
+            f"<b>{to_fa_digits(pool_count)}</b> آگهی واجد شرایط:"
+        ),
         "",
     ]
+    lines = list(header_lines)
+    current_len = sum(len(x) + 1 for x in lines)
+    shown = 0
+
     for idx, p in enumerate(selected, start=1):
-        ai_mark = f" • AI:{p.ai_can_deliver}" if p.ai_evaluated else ""
-        lines.append(
-            f"{idx}. <b>[{p.score}]</b> {html.escape(p.title[:70])} "
-            f"<i>({html.escape(p.source_fa)}{html.escape(ai_mark)})</i>"
+        title_clean = html.escape(p.title[:72] + ("…" if len(p.title) > 72 else ""))
+        title_html = ltr_iso(title_clean) if p.language == "en" else title_clean
+        ai_tag = f" • AI:{html.escape(p.ai_can_deliver)}" if p.ai_evaluated else ""
+        budget_html = ltr_iso(html.escape(format_budget(p)))
+        source_html = html.escape(p.source_fa)
+        entry = (
+            f"{rtl_line(f'<b>{to_fa_digits(idx)}. [{to_fa_digits(p.score)}]</b> <a href=\"{html.escape(p.url, quote=True)}\">{title_html}</a>')}\n"
+            f"{rtl_line(f'   {source_html} | {budget_html}{ai_tag}')}"
         )
+        if current_len + len(entry) + 120 > max_chars:
+            remaining = len(selected) - shown
+            if remaining > 0:
+                lines.append(
+                    rtl_line(f"… و <b>{to_fa_digits(remaining)}</b> آگهی دیگر داخل داشبورد و دکمه‌های صفحه‌بندی.")
+                )
+            break
+        lines.append(entry)
+        current_len += len(entry) + 1
+        shown += 1
+
+    lines.append("")
+    lines.append(rtl_line("برای دیدن همه آگهی‌ها در یک صفحه قابل اسکرول یا ساخت پروپوزال، از دکمه‌های زیر استفاده کن 👇"))
+
     reply_markup = {
         "inline_keyboard": [
+            [{"text": "📱 صفحه کامل قابل اسکرول", "web_app": {"url": DASHBOARD_URL}}],
             [
+                {"text": "📋 مرور و پروپوزال‌ها", "callback_data": "p:all:0"},
                 {"text": "🔍 اسکن فوری", "callback_data": "cmd:scan"},
-                {"text": "🌐 داشبورد آنلاین", "url": DASHBOARD_URL},
             ],
             [
-                {"text": "🇮🇷 فقط ایران", "callback_data": "cmd:iran"},
-                {"text": "🌍 فقط جهانی", "callback_data": "cmd:global"},
-                {"text": "📊 وضعیت", "callback_data": "cmd:status"},
+                {"text": "🇮🇷 ایران", "callback_data": "p:iran:0"},
+                {"text": "🌍 جهانی", "callback_data": "p:global:0"},
+                {"text": "🤖 AI", "callback_data": "p:ai:0"},
             ],
+            [{"text": "📊 وضعیت", "callback_data": "cmd:status"}],
         ]
     }
     return "\n".join(lines), reply_markup
-
-
-def build_project_card_payload(p: Project, index: int) -> tuple[str, dict[str, Any]]:
-    tags = []
-    if p.is_new:
-        tags.append("جدید")
-    if p.ai_evaluated:
-        tags.append(f"AI: {p.ai_can_deliver}")
-    tag_str = f" [{' | '.join(tags)}]" if tags else ""
-    bids_txt = f" | {p.bids_count} پیشنهاد" if p.bids_count is not None else ""
-
-    ai_lines = ""
-    if p.ai_evaluated:
-        if p.ai_suggested_price or p.ai_estimated_time:
-            ai_lines += (
-                f"💰 پیشنهاد: <b>{html.escape(p.ai_suggested_price or '—')}</b> "
-                f"({html.escape(p.ai_estimated_time or '—')})\n"
-            )
-        if p.ai_win_angle:
-            ai_lines += f"🎯 نکته طلایی: {html.escape(p.ai_win_angle)}\n"
-
-    prop_block = ""
-    if p.proposal_draft:
-        snippet = p.proposal_draft.strip()
-        if len(snippet) > 1500:
-            snippet = snippet[:1500] + "..."
-        prop_block = f"\n<b>پیشنهاد آماده:</b>\n<pre>{html.escape(snippet)}</pre>"
-
-    text = (
-        f"<b>#{index} — {html.escape(p.title)}</b>{html.escape(tag_str)}\n"
-        f"⭐ امتیاز: <b>{p.score}/100</b> | {html.escape(p.source_fa)} | {html.escape(p.category)}\n"
-        f"💵 بودجه: {html.escape(format_budget(p))}{bids_txt}\n"
-        f"{ai_lines}"
-        f"{prop_block}"
-    )
-    if len(text) > 3950:
-        text = text[:3940] + "…</pre>"
-
-    reply_markup = {
-        "inline_keyboard": [
-            [{"text": "🔗 مشاهده و ارسال پیشنهاد", "url": p.url}],
-            [
-                {"text": "🔄 پروپوزال جدید", "callback_data": safe_callback_data("regen", p.uid)},
-                {"text": "✂️ کوتاه‌ترش کن", "callback_data": safe_callback_data("short", p.uid)},
-            ],
-            [
-                {"text": "🗺️ نقشه اجرا و جزئیات", "callback_data": safe_callback_data("plan", p.uid)},
-            ],
-        ]
-    }
-    return text, reply_markup
 
 
 def _send_telegram_message(
@@ -156,43 +163,34 @@ def send_telegram_report(
     if not token or not chat_id:
         return False, "تنظیمات Telegram (TELEGRAM_BOT_TOKEN یا TELEGRAM_CHAT_ID) کامل نیست."
 
-    top_n = int(telegram_cfg.get("top_n") or 10)
+    top_n = int(telegram_cfg.get("top_n") or 20)
     use_only_new = bool(telegram_cfg.get("only_new", True)) if only_new is None else only_new
     pool = [p for p in projects if p.is_new] if use_only_new else projects
     selected = pool[:top_n]
 
     if not selected:
         msg = (
-            f"<b>رادار ۲۴/۷ فریلنسری — {html.escape(report_date)}</b>\n"
-            "در این اجرا فرصت جدید واجد شرایطی پیدا نشد."
+            rtl_line(f"<b>📡 رادار ۲۴/۷ فریلنسری — {ltr_iso(report_date)}</b>")
+            + "\n"
+            + rtl_line("در این اجرا فرصت جدید واجد شرایطی پیدا نشد. می‌توانی آخرین لیست کامل را در داشبورد یا منوی پایین ببینی.")
         )
         kb = {
             "inline_keyboard": [
+                [{"text": "📱 صفحه کامل قابل اسکرول", "web_app": {"url": DASHBOARD_URL}}],
                 [
+                    {"text": "📋 مرور همه آگهی‌ها", "callback_data": "p:all:0"},
                     {"text": "🔍 اسکن فوری", "callback_data": "cmd:scan"},
-                    {"text": "🌐 داشبورد آنلاین", "url": DASHBOARD_URL},
-                ]
+                ],
             ]
         }
         ok, err = _send_telegram_message(token, chat_id, msg, reply_markup=kb)
         return ok, ("1 پیام خلاصه ارسال شد." if ok else err)
 
-    sent = 0
-    summary_text, summary_kb = build_summary_payload(selected, len(pool), report_date)
-    ok, err = _send_telegram_message(token, chat_id, summary_text, reply_markup=summary_kb)
+    text, kb = build_single_report_payload(selected, len(pool), report_date)
+    ok, err = _send_telegram_message(token, chat_id, text, reply_markup=kb)
     if not ok:
         return False, err
-    sent += 1
-
-    # Send top 5 opportunities as interactive glass-button cards
-    for idx, p in enumerate(selected[:5], start=1):
-        card_text, card_kb = build_project_card_payload(p, idx)
-        ok, err = _send_telegram_message(token, chat_id, card_text, reply_markup=card_kb)
-        if not ok:
-            return False, f"ارسال پس از {sent} پیام متوقف شد: {err}"
-        sent += 1
-
-    return True, f"{sent} پیام تعاملی (با دکمه شیشه‌ای) به تلگرام ارسال شد."
+    return True, f"1 پیام یکپارچه تعاملی ({len(selected)} آگهی + صفحه قابل اسکرول) ارسال شد."
 
 
 def send_employer_reply_alerts(
@@ -208,22 +206,23 @@ def send_employer_reply_alerts(
         badge = "🚨 فوری" if getattr(r, "urgency", "") == "فوری" else "🔔 جدید"
         summary = getattr(r, "summary_fa", "") or r.body[:250]
         suggested = getattr(r, "suggested_reply", "")
+        lang = getattr(r, "language", "fa")
         reply_block = (
-            f"\n\n<b>پیشنهاد پاسخ آماده:</b>\n<pre>{html.escape(suggested[:1500])}</pre>"
+            f"\n\n{rtl_line('<b>پیشنهاد پاسخ آماده:</b>')}\n<pre>{html.escape(bidi_block(suggested[:1500], lang))}</pre>"
             if suggested
             else ""
         )
         text = (
-            f"<b>{badge} — پاسخ کارفرما رسید!</b>\n"
-            f"📌 پلتفرم: <b>{html.escape(r.platform)}</b>\n"
-            f"✉️ موضوع: {html.escape(r.subject)}\n"
-            f"📝 خلاصه: {html.escape(summary)}"
+            f"{rtl_line(f'<b>{badge} — پاسخ کارفرما رسید!</b>')}\n"
+            f"{rtl_line(f'📌 پلتفرم: <b>{html.escape(r.platform)}</b>')}\n"
+            f"{rtl_line(f'✉️ موضوع: {html.escape(r.subject)}')}\n"
+            f"{rtl_line(f'📝 خلاصه: {html.escape(summary)}')}"
             f"{reply_block}"
         )
         buttons = []
         if r.url and r.url.startswith("http"):
             buttons.append([{"text": "💬 باز کردن صفحه گفتگو", "url": r.url}])
-        buttons.append([{"text": "🌐 داشبورد آنلاین", "url": DASHBOARD_URL}])
+        buttons.append([{"text": "📱 داشبورد آنلاین", "web_app": {"url": DASHBOARD_URL}}])
         ok, err = _send_telegram_message(token, chat_id, text, reply_markup={"inline_keyboard": buttons})
         if not ok:
             return False, f"ارسال هشدار پس از {sent} پیام متوقف شد: {err}"

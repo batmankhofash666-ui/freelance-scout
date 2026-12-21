@@ -112,6 +112,24 @@ def parse_ai_json(raw_text: str) -> dict[str, Any]:
     return data
 
 
+def clean_bidi_proposal(text: str, lang: str = "fa") -> str:
+    """Enforce clean RTL (Persian) or LTR (English) line directionality without garbled punctuation."""
+    raw = str(text or "").replace("\r\n", "\n")
+    out: list[str] = []
+    for ln in raw.split("\n"):
+        cleaned = re.sub(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]", "", ln).strip()
+        if not cleaned:
+            out.append("")
+            continue
+        if lang == "en":
+            out.append(cleaned)
+        else:
+            cleaned = re.sub(r"^[-*]\s+", "• ", cleaned)
+            cleaned = re.sub(r",\s*(?=[\u0600-\u06FF])", "، ", cleaned)
+            out.append(cleaned)
+    return "\n".join(out).strip()
+
+
 def apply_ai_evaluation(
     p: Project,
     parsed: dict[str, Any],
@@ -144,7 +162,7 @@ def apply_ai_evaluation(
 
     proposal = str(parsed.get("proposal") or "").strip()
     if proposal:
-        p.proposal_draft = proposal
+        p.proposal_draft = clean_bidi_proposal(proposal, "en" if p.language == "en" else "fa")
 
     if can_deliver == "رد شود":
         p.score = min(p.score, ai_score, 30)
@@ -385,7 +403,10 @@ def draft_employer_reply(
         reply.summary_fa = str(parsed.get("summary_fa") or reply.body[:220]).strip()
         urg = str(parsed.get("urgency") or "عادی").strip()
         reply.urgency = "فوری" if urg == "فوری" else "عادی"
-        reply.suggested_reply = str(parsed.get("suggested_reply") or "").strip()
+        reply.suggested_reply = clean_bidi_proposal(
+            str(parsed.get("suggested_reply") or "").strip(),
+            "en" if reply.language == "en" else "fa",
+        )
     except Exception:
         reply.summary_fa = reply.body[:220]
         reply.urgency = "عادی"

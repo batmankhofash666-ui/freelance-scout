@@ -22,14 +22,16 @@
     "طول پروپوزال بین ۸۰ تا ۱۴۰ کلمه باشد؛ نه خیلی کوتاهِ بی‌ارزش، نه انشای طولانی",
     "عبارات کلیشه‌ای ممنوع: «با سلام و احترام فراوان»، «تیم مجرب ما»، «با سال‌ها تجربه»، «آماده همکاری با شما هستیم»، «با بهترین کیفیت و کمترین قیمت»، «در اسرع وقت»",
     "مستقیماً به یک جزئیات واقعی از متن آگهی کارفرما اشاره کن تا حس کند کل متن را با دقت خوانده‌ای",
-    "در پایان ۱ تا ۲ سوال هوشمندانه و فنی بپرس تا گفت‌وگو با کارفرما سریع شروع شود"
+    "در پایان ۱ تا ۲ سوال هوشمندانه و فنی بپرس تا گفت‌وگو با کارفرما سریع شروع شود",
+    "قانون اکید راست‌به‌چپ (RTL): هر خط و هر مورد بولت‌دار باید حتماً با یک کلمه فارسی شروع شود (هرگز خط فارسی را با کلمه انگلیسی یا علامت خط تیره انگلیسی «- » شروع نکن)؛ از بولت «• » و علائم نگارشی فارسی (، و ؟) استفاده کن و نام ابزارهای انگلیسی (مثل React یا API) را فقط داخل جمله فارسی بیاور"
   ],
   "tone_rules_en": [
     "Natural, confident, concise, human tone (sound like a sharp senior builder, never like ChatGPT boilerplate)",
     "Target 80 to 130 words max, easy to skim with short lines or 2-3 tight bullets",
     "Strictly ban clichés: 'I hope this message finds you well', 'Dear Hiring Manager', 'I am excited to apply', 'extensive experience', 'passionate developer', 'rest assured'",
     "Open with a concrete observation directly from the client's post",
-    "End with 1-2 specific, easy-to-answer technical questions and a low-friction next step"
+    "End with 1-2 specific, easy-to-answer technical questions and a low-friction next step",
+    "Strict LTR rule: Write 100% pure English with zero Persian/Arabic characters, zero Persian commas/question marks, and standard '- ' bullets"
   ],
   "proposal_structure": [
     "۱. قلاب اختصاصی (Hook): اشاره مستقیم به هدف/چالش اصلی همین آگهی در ۱ جمله",

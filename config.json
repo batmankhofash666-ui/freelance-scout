@@ -1,7 +1,7 @@
 {
   "pages_per_site": 2,
-  "min_score": 55,
-  "max_report_items": 60,
+  "min_score": 48,
+  "max_report_items": 100,
   "timeout_seconds": 15,
   "sites": {
     "ponisha": true,
@@ -36,7 +36,7 @@
     "enabled": false,
     "bot_token": "",
     "chat_id": "",
-    "top_n": 10,
+    "top_n": 20,
     "only_new": true
   },
   "email": {
