@@ -79,6 +79,24 @@ function formatBudgetShort(p) {
   return "توافقی";
 }
 
+async function sha1Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function findProjectByUid(projects, uid) {
+  for (const p of projects || []) {
+    if (p.uid === uid || String(p.uid).startsWith(uid)) return p;
+    if (uid.startsWith("h_")) {
+      const h = (await sha1Hex(String(p.uid))).slice(0, 16);
+      if (`h_${h}` === uid) return p;
+    }
+  }
+  return null;
+}
+
 function projectButtons(p) {
   const uid = String(p.uid || "");
   const safeUid = uid.length <= 54 ? uid : uid.slice(0, 54);
@@ -285,9 +303,7 @@ async function handleCallback(env, cb) {
 
   await answerCb(env, cb.id, action === "plan" ? "در حال نمایش نقشه اجرا..." : "در حال نوشتن با Gemini...");
   const report = await fetchLatestReport(env);
-  const project = (report.projects || []).find(
-    (p) => p.uid === uid || String(p.uid).startsWith(uid)
-  );
+  const project = await findProjectByUid(report.projects || [], uid);
   if (!project) {
     return sendMsg(env, chatId, "این پروژه در آخرین گزارش موجود نیست (احتمالاً گزارش به‌روزرسانی شده). از /top لیست جدید را ببین.");
   }

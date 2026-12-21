@@ -1,6 +1,12 @@
 name = "freelance-scout-telegram-bot"
 main = "worker.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-21"
 
 [vars]
 GITHUB_REPO = "batmankhofash666-ui/freelance-scout"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
