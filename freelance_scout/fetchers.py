@@ -15,6 +15,7 @@ from typing import Any
 
 from .imap_fetcher import fetch_imap_alerts
 from .models import Project
+from .telegram_channels import fetch_telegram_channels
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -761,6 +762,7 @@ _SITE_MARKET = {
     "wwr": "global",
     "jobicy": "global",
     "himalayas": "global",
+    "tg_channels": "all",
     "imap_alerts": "all",
 }
 
@@ -784,6 +786,7 @@ def fetch_all_sites(
     timeout: int = 15,
     market: str = "all",
     imap_cfg: dict[str, Any] | None = None,
+    tg_channels: list[str] | None = None,
 ) -> tuple[list[Project], dict[str, int], list[str], int]:
     enabled = []
     for name, on in sites_cfg.items():
@@ -792,7 +795,7 @@ def fetch_all_sites(
         site_mkt = _SITE_MARKET.get(name, "all")
         if market != "all" and site_mkt not in (market, "all"):
             continue
-        if name in _FETCHERS or name == "imap_alerts":
+        if name in _FETCHERS or name in ("imap_alerts", "tg_channels"):
             enabled.append(name)
 
     all_projects: list[Project] = []
@@ -802,19 +805,23 @@ def fetch_all_sites(
     if not enabled:
         return all_projects, counts, ["هیچ سایتی در تنظیمات فعال نیست."], 0
 
-    def _run_site(site_name: str) -> list[Project]:
+    def _run_site(site_name: str) -> tuple[list[Project], list[str]]:
         if site_name == "imap_alerts":
-            return fetch_imap_alerts(imap_cfg or {})
-        return _FETCHERS[site_name](pages, timeout)
+            return fetch_imap_alerts(imap_cfg or {}), []
+        if site_name == "tg_channels":
+            return fetch_telegram_channels(tg_channels, timeout=timeout)
+        return _FETCHERS[site_name](pages, timeout), []
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(enabled))) as ex:
         futures = {ex.submit(_run_site, name): name for name in enabled}
         for fut in concurrent.futures.as_completed(futures):
             name = futures[fut]
             try:
-                res = fut.result()
+                res, sub_errors = fut.result()
                 counts[name] = len(res)
                 all_projects.extend(res)
+                for se in sub_errors:
+                    errors.append(f"{name} ({se})")
             except Exception as exc:
                 errors.append(f"{name}: {exc}")
 

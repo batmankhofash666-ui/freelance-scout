@@ -1,0 +1,61 @@
+name: IMAP Employer Replies Watcher
+
+on:
+  schedule:
+    # Check every 30 minutes for employer replies (fast no-op when IMAP_PASSWORD is not set)
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-replies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Skip immediately if IMAP is not configured
+        id: check_secret
+        env:
+          IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD }}
+        run: |
+          if [ -z "$IMAP_PASSWORD" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "IMAP_PASSWORD secret not set yet — skipping."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check employer replies and alert Telegram
+        if: steps.check_secret.outputs.enabled == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          IMAP_HOST: ${{ secrets.IMAP_HOST }}
+          IMAP_USER: ${{ secrets.IMAP_USER }}
+          IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD }}
+        run: python scout.py --check-replies
+
+      - name: Commit seen_replies database
+        if: steps.check_secret.outputs.enabled == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/projects.db
+          if git diff --cached --quiet; then
+            echo "No reply DB changes."
+          else
+            git commit -m "chore: update seen employer replies ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi

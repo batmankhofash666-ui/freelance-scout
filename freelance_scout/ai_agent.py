@@ -332,3 +332,60 @@ def evaluate_top_projects(
             time.sleep(delay_s)
 
     return evaluated, f"{provider}:{model}", errors
+
+
+def draft_employer_reply(
+    reply: Any,
+    base_dir: Path,
+    ai_cfg: dict[str, Any],
+) -> None:
+    """Summarize an employer reply in Persian and draft a concise, ready-to-send response."""
+    resolved = resolve_ai_provider(ai_cfg)
+    if not resolved:
+        reply.summary_fa = reply.body[:220]
+        reply.urgency = "فوری" if any(k in reply.subject.lower() for k in ("واگذار", "award", "offer", "تایید", "مصاحبه", "interview")) else "عادی"
+        reply.suggested_reply = (
+            "سلام وقت بخیر، ممنون از پیامتان. با کمال میل جزئیات بیشتر را بررسی می‌کنم و بلافاصله پاسخ دقیق می‌دهم."
+            if reply.language == "fa"
+            else "Hi, thanks for getting back to me! I'd be happy to review the details and confirm next steps right away."
+        )
+        return
+
+    provider, api_key, model = resolved
+    lang_label = "انگلیسی" if reply.language == "en" else "فارسی"
+    sys_p = (
+        "تو دستیار حرفه‌ای یک فریلنسر هستی. یک ایمیل/پیام جدید از کارفرما دریافت شده.\n"
+        "خروجی را فقط به‌صورت JSON معتبر برگردان:\n"
+        "{\n"
+        '  "summary_fa": "خلاصه خیلی کوتاه و شفاف به فارسی (حداکثر ۲ جمله)",\n'
+        '  "urgency": "فوری" | "عادی",\n'
+        f'  "suggested_reply": "یک پاسخ مودبانه، حرفه‌ای، کوتاه و طبیعی به زبان {lang_label} آماده کپی و ارسال"\n'
+        "}"
+    )
+    usr_p = (
+        f"پلتفرم: {reply.platform}\n"
+        f"فرستنده: {reply.sender}\n"
+        f"موضوع: {reply.subject}\n"
+        f"متن پیام:\n{reply.body[:1800]}"
+    )
+    try:
+        if provider == "gemini":
+            raw, _ = _call_gemini(api_key, model, sys_p, usr_p)
+        elif provider == "groq":
+            raw = _call_openai_compat(
+                "https://api.groq.com/openai/v1/chat/completions",
+                api_key, model, sys_p, usr_p, json_mode=True,
+            )
+        else:
+            raw = _call_openai_compat(
+                "https://openrouter.ai/api/v1/chat/completions",
+                api_key, model, sys_p, usr_p, json_mode=False,
+            )
+        parsed = parse_ai_json(raw)
+        reply.summary_fa = str(parsed.get("summary_fa") or reply.body[:220]).strip()
+        urg = str(parsed.get("urgency") or "عادی").strip()
+        reply.urgency = "فوری" if urg == "فوری" else "عادی"
+        reply.suggested_reply = str(parsed.get("suggested_reply") or "").strip()
+    except Exception:
+        reply.summary_fa = reply.body[:220]
+        reply.urgency = "عادی"

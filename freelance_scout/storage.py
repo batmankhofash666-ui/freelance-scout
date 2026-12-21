@@ -22,7 +22,46 @@ def _init_db(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS seen_replies (
+            uid TEXT PRIMARY KEY,
+            platform TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            seen_at TEXT NOT NULL
+        )
+        """
+    )
     conn.commit()
+
+
+def sync_seen_replies(db_path: Path, replies: list, save: bool = True) -> list:
+    """Mark ``reply.is_new`` against SQLite and return only new replies."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn = sqlite3.connect(db_path)
+    try:
+        _init_db(conn)
+        existing = {row[0] for row in conn.execute("SELECT uid FROM seen_replies").fetchall()}
+        new_replies = []
+        for r in replies:
+            if r.uid in existing:
+                r.is_new = False
+            else:
+                r.is_new = True
+                new_replies.append(r)
+        if save and new_replies:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO seen_replies (uid, platform, subject, seen_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                [(r.uid, r.platform, r.subject, now_iso) for r in new_replies],
+            )
+            conn.commit()
+        return new_replies
+    finally:
+        conn.close()
 
 
 def sync_seen_projects(

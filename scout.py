@@ -14,13 +14,18 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from freelance_scout.ai_agent import evaluate_top_projects
+from freelance_scout.ai_agent import draft_employer_reply, evaluate_top_projects
 from freelance_scout.email_notifier import resolve_email_creds, send_email_report
 from freelance_scout.fetchers import fetch_all_sites
+from freelance_scout.imap_fetcher import fetch_employer_replies
 from freelance_scout.reporter import format_budget, write_reports
 from freelance_scout.scoring import score_projects, sort_projects
-from freelance_scout.storage import sync_seen_projects
-from freelance_scout.telegram_notifier import resolve_telegram_creds, send_telegram_report
+from freelance_scout.storage import sync_seen_projects, sync_seen_replies
+from freelance_scout.telegram_notifier import (
+    resolve_telegram_creds,
+    send_employer_reply_alerts,
+    send_telegram_report,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
@@ -66,23 +71,49 @@ def main() -> int:
     parser.add_argument("--ai-top", type=int, default=None, help="تعداد آگهی برتر برای تحلیل AI")
     parser.add_argument("--send-telegram", action="store_true", help="ارسال گزارش به تلگرام")
     parser.add_argument("--send-email", action="store_true", help="ارسال گزارش به ایمیل")
+    parser.add_argument("--check-replies", action="store_true", help="بررسی ایمیل‌های پاسخ کارفرما از IMAP")
     parser.add_argument("--cloud", action="store_true", help="حالت اجرای ابری (GitHub Actions)")
     parser.add_argument("--open", dest="open_browser", action="store_true", help="باز کردن داشبورد در مرورگر")
     args = parser.parse_args()
 
     cfg = load_config()
+    imap_cfg = cfg.get("imap", {})
+    ai_cfg = cfg.get("ai_agent", {})
+    tg_cfg = cfg.get("telegram", {})
+
+    if args.check_replies:
+        if not (os.environ.get("IMAP_PASSWORD") or imap_cfg.get("password")):
+            print("IMAP_PASSWORD تنظیم نشده است؛ بررسی پاسخ کارفرما رد شد.")
+            return 0
+        replies = fetch_employer_replies(imap_cfg)
+        new_replies = sync_seen_replies(DB_PATH, replies, save=not args.no_save_db)
+        print(f"بررسی پاسخ کارفرما: {len(replies)} ایمیل پیدا شد | جدید: {len(new_replies)}")
+        if not new_replies:
+            return 0
+        for r in new_replies:
+            if not args.no_ai:
+                draft_employer_reply(r, BASE_DIR, ai_cfg)
+        ok, msg = send_employer_reply_alerts(tg_cfg, new_replies)
+        print(f"هشدار پاسخ کارفرما در تلگرام: {'موفق' if ok else 'ناموفق'} — {msg}")
+        return 0
+
     pages = args.pages if args.pages is not None else int(cfg.get("pages_per_site", 2))
     min_score = args.min_score if args.min_score is not None else int(cfg.get("min_score", 55))
     max_items = int(cfg.get("max_report_items", 60))
     timeout = int(cfg.get("timeout_seconds", 15))
     sites_cfg = dict(cfg.get("sites", {}))
-    imap_cfg = cfg.get("imap", {})
-    if imap_cfg.get("enabled") or (args.cloud and __import__("os").environ.get("IMAP_PASSWORD")):
+    tg_channels = list(cfg.get("telegram_channels", []))
+    if imap_cfg.get("enabled") or (args.cloud and os.environ.get("IMAP_PASSWORD")):
         sites_cfg["imap_alerts"] = True
 
     print(f"در حال دریافت پروژه‌ها (بازار: {args.market} | صفحات: {pages})...")
     raw_projects, site_counts, errors, dup_dropped = fetch_all_sites(
-        sites_cfg, pages=pages, timeout=timeout, market=args.market, imap_cfg=imap_cfg
+        sites_cfg,
+        pages=pages,
+        timeout=timeout,
+        market=args.market,
+        imap_cfg=imap_cfg,
+        tg_channels=tg_channels,
     )
     print(f"دریافت‌شده (یکتا): {len(raw_projects)} (تکراری حذف‌شده: {dup_dropped}) | {site_counts}")
     for err in errors:

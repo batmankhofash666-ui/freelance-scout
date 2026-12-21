@@ -1,0 +1,6 @@
+name = "freelance-scout-telegram-bot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_REPO = "batmankhofash666-ui/freelance-scout"

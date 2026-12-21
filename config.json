@@ -14,8 +14,16 @@
     "wwr": true,
     "jobicy": true,
     "himalayas": true,
+    "tg_channels": true,
     "imap_alerts": false
   },
+  "telegram_channels": [
+    "karynet",
+    "karlancer",
+    "ponishacom",
+    "parscoders",
+    "QueraJobs"
+  ],
   "ai_agent": {
     "enabled": true,
     "top_n": 10,
